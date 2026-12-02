@@ -4,7 +4,9 @@ import { SelfTakeoverBanner } from '../../SelfTakeoverBanner';
 import { useElementSize } from '../../../hooks/useElementSize';
 import type { MatchController } from '../controllerTypes';
 import { AwaitingNotice } from '../shared/AwaitingNotice';
-import { EDGE_PAD, NOTICE_WIDTH } from './seatPlan';
+
+const EDGE_PAD = 12;
+const NOTICE_WIDTH = 264;
 
 interface NoticeStackProps {
   readonly controller: MatchController;

@@ -1,12 +1,9 @@
-// 皮肤注册表与皮肤样式的一致性：新增主题漏了皮肤、皮肤样式串到别的主题、写了颜色字面量都会被这里拦住
-
 import { describe, expect, it } from 'vitest';
-import indexCss from '../../styles/index.css?raw';
-import baseCss from '../../styles/skins/base.css?raw';
-import { THEME_IDS } from '../themes';
-import { SKINS, getSkin } from './index';
+import indexCss from '../styles/index.css?raw';
+import baseCss from '../styles/skins/base.css?raw';
+import { THEME_IDS } from './themes';
 
-const skinCss = import.meta.glob('../../styles/skins/*.css', {
+const skinCss = import.meta.glob('../styles/skins/*.css', {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -45,36 +42,9 @@ const HOOKS = [
   'ms-response',
 ];
 
-describe('皮肤注册表', () => {
-  it.each(THEME_IDS)('主题 %s 有一份皮肤，id 与键一致', (id) => {
-    const skin = getSkin(id);
-    expect(skin).toBeDefined();
-    expect(skin.id).toBe(id);
-    expect(SKINS[id]).toBe(skin);
-  });
-
-  it.each(THEME_IDS)('主题 %s 的中央舞台是懒加载组件（独立 chunk，不进首屏包）', (id) => {
-    const lazyTag = Symbol.for('react.lazy');
-    expect((getSkin(id).CenterStage as unknown as { $$typeof: symbol }).$$typeof).toBe(lazyTag);
-  });
-
-  it.each(THEME_IDS)('主题 %s 的中央舞台占位参数合理', (id) => {
-    const { center } = getSkin(id);
-    expect(center.widthRatio).toBeGreaterThan(0);
-    expect(center.widthRatio).toBeLessThan(1);
-    expect(center.minWidth).toBeGreaterThan(0);
-    expect(center.maxWidth).toBeGreaterThanOrEqual(center.minWidth);
-    expect(center.minHeight).toBeGreaterThan(0);
-  });
-
-  it('注册表里没有多余的主题', () => {
-    expect(Object.keys(SKINS).sort()).toEqual([...THEME_IDS].sort());
-  });
-});
-
 describe('皮肤样式', () => {
   it.each(THEME_IDS)('主题 %s 有 styles/skins/%s.css 且由 index.css 引入', (id) => {
-    expect(Object.keys(skinCss)).toContain(`../../styles/skins/${id}.css`);
+    expect(Object.keys(skinCss)).toContain(`../styles/skins/${id}.css`);
     expect(indexCss).toContain(`./skins/${id}.css`);
   });
 
@@ -108,7 +78,7 @@ describe('皮肤样式', () => {
   });
 
   it.each(THEME_IDS)('主题 %s 的皮肤样式全部限定在 [data-theme] 之下', (id) => {
-    const css = skinCss[`../../styles/skins/${id}.css`]!;
+    const css = skinCss[`../styles/skins/${id}.css`]!;
     const list = selectors(css);
     expect(list.length).toBeGreaterThan(0);
     for (const sel of list) expect(sel.startsWith(`[data-theme='${id}']`), sel).toBe(true);
@@ -149,7 +119,7 @@ describe('皮肤样式', () => {
 });
 
 describe('「筑梦蓝图」皮肤样式', () => {
-  const css = stripComments(skinCss['../../styles/skins/blueprint.css']!);
+  const css = stripComments(skinCss['../styles/skins/blueprint.css']!);
 
   it('专属类名都带 blueprint- 前缀，不借用别的主题的类名', () => {
     const classes = new Set(
@@ -182,7 +152,7 @@ describe('「筑梦蓝图」皮肤样式', () => {
 });
 
 describe('「陀螺未停」皮肤样式', () => {
-  const css = stripComments(skinCss['../../styles/skins/totem.css']!);
+  const css = stripComments(skinCss['../styles/skins/totem.css']!);
 
   it('专属类名都带 totem- 前缀，不借用别的主题的类名', () => {
     const classes = new Set(
@@ -235,7 +205,7 @@ describe('「陀螺未停」皮肤样式', () => {
 });
 
 describe('「梦境矩阵」皮肤样式', () => {
-  const css = stripComments(skinCss['../../styles/skins/matrix.css']!);
+  const css = stripComments(skinCss['../styles/skins/matrix.css']!);
 
   it('专属类名都带 matrix- 前缀，不借用别的主题的类名', () => {
     const classes = new Set(
@@ -292,7 +262,7 @@ describe('「梦境矩阵」皮肤样式', () => {
 });
 
 describe('「庄周梦蝶」皮肤样式', () => {
-  const css = stripComments(skinCss['../../styles/skins/butterfly.css']!);
+  const css = stripComments(skinCss['../styles/skins/butterfly.css']!);
 
   it('专属类名都带 butterfly- 前缀，不借用别的主题的类名', () => {
     const classes = new Set(
@@ -345,14 +315,6 @@ describe('「庄周梦蝶」皮肤样式', () => {
 });
 
 describe('主题自带字体', () => {
-  it('只有「庄周梦蝶」带按需加载字体的函数，别的主题没有', () => {
-    for (const id of THEME_IDS) {
-      const loadFonts = getSkin(id).loadFonts;
-      if (id === 'butterfly') expect(typeof loadFonts, id).toBe('function');
-      else expect(loadFonts, id).toBeUndefined();
-    }
-  });
-
   it('字体样式不在任何静态样式表里：index.css 不 @import 楷体，皮肤样式不声明字体', () => {
     expect(indexCss).not.toMatch(/@import[^;]*lxgw/i);
     for (const [file, css] of Object.entries(skinCss)) {

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadThemeFonts, resetThemeFontLoading } from './fonts';
-import { SKINS } from './skins';
+import { loadThemeFonts, resetThemeFontLoading, THEME_FONT_LOADERS } from './fonts';
 
 beforeEach(() => {
   resetThemeFontLoading();
@@ -43,12 +42,12 @@ describe('loadThemeFonts', () => {
     expect(loader).toHaveBeenCalledTimes(2);
   });
 
-  it('皮肤上登记的加载函数能真的引入字体样式', async () => {
-    expect(typeof SKINS.butterfly.loadFonts).toBe('function');
-    await expect(SKINS.butterfly.loadFonts!()).resolves.toBeDefined();
+  it('只有「庄周梦蝶」有字体加载器，能引入楷体样式', async () => {
+    expect(Object.keys(THEME_FONT_LOADERS)).toEqual(['butterfly']);
+    await expect(THEME_FONT_LOADERS.butterfly!()).resolves.toBeDefined();
   });
 
-  it('默认取当前主题的皮肤上登记的加载函数；没有登记的主题不加载', async () => {
+  it('默认使用当前主题登记的加载函数', async () => {
     await expect(loadThemeFonts('noir')).resolves.toBeUndefined();
     await expect(loadThemeFonts('butterfly')).resolves.toBeUndefined();
   });

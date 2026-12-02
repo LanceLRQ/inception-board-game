@@ -5,8 +5,11 @@
 // 加载失败只记一条警告，界面继续用回落字体；失败后下次应用该主题时会重试。
 
 import { logger } from '../lib/logger';
-import { getSkin } from './skins';
 import type { ThemeId } from './themes';
+
+export const THEME_FONT_LOADERS: Readonly<Partial<Record<ThemeId, () => Promise<unknown>>>> = {
+  butterfly: () => import('lxgw-wenkai-screen-webfont/lxgwwenkaigbscreen.css'),
+};
 
 /** 每个主题的字体加载只触发一次；失败时清掉缓存以便重试 */
 const loading = new Map<ThemeId, Promise<void>>();
@@ -14,7 +17,7 @@ const loading = new Map<ThemeId, Promise<void>>();
 /** 触发主题自带字体的加载；没有自带字体的主题直接完成。永不抛出 */
 export function loadThemeFonts(
   id: ThemeId,
-  loader: (() => Promise<unknown>) | undefined = getSkin(id).loadFonts,
+  loader: (() => Promise<unknown>) | undefined = THEME_FONT_LOADERS[id],
 ): Promise<void> {
   if (!loader) return Promise.resolve();
   const pending = loading.get(id);
