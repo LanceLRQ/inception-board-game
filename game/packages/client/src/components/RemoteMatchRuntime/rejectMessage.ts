@@ -1,14 +1,18 @@
 // move 被服务端拒绝时的提示归类：返回 i18n 键；返回 null 表示不提示
 // （界面随后会被新视图覆盖，或对局已结束，提示只会添乱）
 
-import type { MoveRejectCode } from '@icgame/game-engine';
+import { RESTRICTED_MOVES, type MoveRejectCode } from '@icgame/game-engine';
 
 export type RejectInput = MoveRejectCode | 'not_ready' | 'timeout';
 
 /** 请求形状类（not_object 等）与规则类（not_active 等）都归为「现在不能这样做」 */
-export function rejectMessage(code: RejectInput): string | null {
+export function rejectMessage(code: RejectInput, move?: string, silent = false): string | null {
+  if (silent) return null;
   switch (code) {
     case 'stale_state':
+      return move !== undefined && RESTRICTED_MOVES.has(move)
+        ? 'match.reject.stale_response'
+        : null;
     case 'duplicate_intent':
     case 'match_over':
     case 'game_over':

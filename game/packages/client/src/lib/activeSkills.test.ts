@@ -1015,3 +1015,20 @@ describe('目标玩家的范围 · targetScope', () => {
     expect(getAvailableActiveSkills(baseCtx(base))).toContain(PAPRIK_SALVATION);
   });
 });
+
+describe('筑梦师·迷宫：主动技能', () => {
+  it('角色满足发动条件时仍展示技能，并注明迷宫限制', () => {
+    const ctx = baseCtx({
+      seat: 'p1',
+      mazedPlayerID: 'p1',
+      characterId: 'thief_tourist',
+      hand: ['action_kick'],
+    });
+    expect(
+      getSkillEntries(ctx).find((entry) => entry.skill.move === 'playTouristAssist'),
+    ).toMatchObject({
+      enabled: false,
+      reason: { key: 'skill.reason.maze' },
+    });
+  });
+});

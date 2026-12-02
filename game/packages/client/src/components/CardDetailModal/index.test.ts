@@ -1,5 +1,7 @@
 // shouldShowFlipButton 纯函数测试
 
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect, vi } from 'vitest';
 
 // 替换掉 cardImages.hasCardBackImage 的实际实现，避免依赖 manifest
@@ -9,13 +11,11 @@ vi.mock('../../lib/cardImages', () => ({
   hasCardBackImage: (id: string | null | undefined) => id === 'twin_card',
 }));
 
-// 依赖 getCardName/getCharacterSkillSummary，mock 避免找不到模块内容
-vi.mock('../../lib/cards', () => ({
-  getCardName: (id: string) => id,
-  getCharacterSkillSummary: () => null,
+vi.mock('../ui/dialog', () => ({
+  Dialog: ({ children }: { children: ReactNode }) => children,
 }));
 
-import { shouldShowFlipButton } from './index.js';
+import { CardDetailModal, shouldShowFlipButton } from './index.js';
 
 describe('shouldShowFlipButton', () => {
   it('cardId=null 返回 false', () => {
@@ -35,4 +35,11 @@ describe('shouldShowFlipButton', () => {
   it('双面卡 disableFlip=true：返回 false', () => {
     expect(shouldShowFlipButton('twin_card' as never, true)).toBe(false);
   });
+});
+
+it('只在有未实装技能的牌面顶部提示玩家', () => {
+  const card = (cardId: string) =>
+    renderToStaticMarkup(createElement(CardDetailModal, { cardId, onClose: vi.fn() }));
+  expect(card('thief_apollo')).toContain('当前线上版本暂未实装「日冕」');
+  expect(card('dm_midsummer')).not.toContain('暂未实装');
 });

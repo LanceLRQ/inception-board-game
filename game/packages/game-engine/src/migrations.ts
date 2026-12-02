@@ -4,7 +4,7 @@
 import { seededShuffle } from './prng.js';
 import type { SetupState } from './setup.js';
 
-export const CURRENT_SCHEMA_VERSION = 19;
+export const CURRENT_SCHEMA_VERSION = 21;
 
 type Migration = (state: Record<string, unknown>) => Record<string, unknown>;
 
@@ -292,6 +292,18 @@ const MIGRATIONS: Map<number, Migration> = new Map<number, Migration>([
       pendingSaturnDecree: renameSuspendedMove(state.pendingSaturnDecree),
     }),
   ],
+  [
+    20,
+    (state) => ({
+      ...state,
+      pendingNightmareUnlock: state.pendingNightmareUnlock ?? null,
+      pendingNightmareParams: state.pendingNightmareParams ?? null,
+      pendingKillHandover: state.pendingKillHandover ?? null,
+      pendingShootSkillChoice: state.pendingShootSkillChoice ?? null,
+      pendingChessTranspose: state.pendingChessTranspose ?? null,
+    }),
+  ],
+  [21, (state) => ({ ...state, peekedVaultsByPlayer: {} })],
 ]);
 
 const RENAMED_MOVES: Readonly<Record<string, string>> = {

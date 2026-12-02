@@ -179,6 +179,129 @@ describe('MatchRoom 排程', () => {
     expect(h.room.deadlineAt()).toBe(h.timers.now() + 7_777);
   });
 
+  describe.each([4, 6, 10])('%i 人全真人解封', (n) => {
+    it.each([0, 1])(
+      '提前放弃 %i 人时，剩余座位仍在同一截止点逐步落盘并广播',
+      async (earlyPasses) => {
+        const { state, actor } = thiefActionTurn(n);
+        const h = makeHarness(n, state.G.playerOrder, {}, state);
+        h.room.start();
+        await h.room.submit(actor, {
+          move: 'playUnlock',
+          args: ['action_unlock'],
+          intentId: 'open',
+        });
+        const responders = h.room.current().G.pendingResponseWindow!.responders;
+        const deadline = h.timers.now() + 30_000;
+        expect(h.room.deadlineAt()).toBe(deadline);
+        if (earlyPasses > 0) {
+          h.timers.t += 19_000;
+          await h.room.submit(responders[0]!, { move: 'passResponse', args: [], intentId: 'pass' });
+          expect(h.room.deadlineAt()).toBe(deadline);
+        }
+        h.timers.fireNext();
+        await h.room.idle();
+        expect(h.timers.now()).toBe(deadline);
+        expect(h.room.current().G.pendingResponseWindow).toBeNull();
+        expect(h.room.current().G.layers[1]!.heartLockValue).toBe(2);
+        const timedOut = h.steps.slice(1 + earlyPasses);
+        expect(
+          timedOut.map((step) => [step.request.playerID, step.request.move, step.source]),
+        ).toEqual(responders.slice(earlyPasses).map((id) => [id, 'passResponse', 'timeout']));
+        for (const step of timedOut) {
+          expect(step.events[0]).toMatchObject({
+            kind: 'move',
+            actor: step.request.playerID,
+            stateID: step.state.stateID,
+            data: { move: 'passResponse' },
+          });
+        }
+        expect(h.persisted).toEqual(h.steps.map((step) => step.state.stateID));
+        expect(h.steps.slice(0, -1).every((step) => step.deadlineAt === deadline)).toBe(true);
+      },
+    );
+  });
+
+  it('真人和 Bot 混合响应期间广播同一截止时间，Bot 节奏只在截止前生效', async () => {
+    const { state, actor } = thiefActionTurn(4);
+    const [first, human, last] = state.G.playerOrder.filter((id) => id !== actor) as [
+      string,
+      string,
+      string,
+    ];
+    const h = makeHarness(
+      4,
+      [actor, human],
+      { timing: { ...timing, botStepDelayMs: 20_000 } },
+      state,
+    );
+    h.room.start();
+    await h.room.submit(actor, { move: 'playUnlock', args: ['action_unlock'], intentId: 'open' });
+    const openedAt = h.timers.now();
+    expect(h.steps[0]!.deadlineAt).toBe(openedAt + 30_000);
+    h.timers.fireNext();
+    await h.room.idle();
+    expect(h.timers.now()).toBe(openedAt + 20_000);
+    expect(h.steps[1]!.deadlineAt).toBe(openedAt + 30_000);
+    h.timers.fireNext();
+    await h.room.idle();
+    expect(h.timers.now()).toBe(openedAt + 30_000);
+    expect(h.steps.slice(1).map((step) => [step.request.playerID, step.source])).toEqual([
+      [first, 'bot'],
+      [human, 'timeout'],
+      [last, 'timeout'],
+    ]);
+  });
+
+  it('截止后的抵消不能插入剩余座位的超时放弃之间', async () => {
+    const { state, actor } = thiefActionTurn(6);
+    const last = state.G.playerOrder.filter((id) => id !== actor).at(-1)!;
+    state.G.players[last]!.hand.push('action_unlock');
+    const h = makeHarness(6, state.G.playerOrder, {}, state);
+    h.room.start();
+    await h.room.submit(actor, { move: 'playUnlock', args: ['action_unlock'], intentId: 'open' });
+    h.timers.fireNext();
+    const late = await h.room.submit(last, {
+      move: 'respondCancelUnlock',
+      args: [],
+      intentId: 'late',
+    });
+    await h.room.idle();
+    expect(late.ok).toBe(false);
+    expect(h.room.current().G.layers[1]!.heartLockValue).toBe(2);
+    expect(h.steps.slice(1).every((step) => step.source === 'timeout')).toBe(true);
+  });
+
+  it('抵消解封后的下一张同层解封单独计时', async () => {
+    const { state, actor, master } = unlockWindowForMaster();
+    // 第一张在夹具里已经打出，给出牌者再备一张。
+    state.G.players[actor]!.hand.push('action_unlock');
+    const h = makeHarness(5, state.G.playerOrder, {}, state);
+    h.room.start();
+    const first = h.room.deadlineAt()!;
+    h.timers.t += 28_000;
+    expect(
+      (
+        await h.room.submit(master, {
+          move: 'respondCancelUnlock',
+          args: [],
+          intentId: 'cancel',
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      (
+        await h.room.submit(actor, {
+          move: 'playUnlock',
+          args: ['action_unlock'],
+          intentId: 'again',
+        })
+      ).ok,
+    ).toBe(true);
+    expect(h.room.deadlineAt()).toBe(first + 28_000);
+    expect(h.room.current().G.layers[1]!.heartLockValue).toBe(3);
+  });
+
   it('掷骰闸门的时限从闸门打开起算、名单里的人共用：有人先掷不会把截止往后推', async () => {
     const base = stateAfterSetup(5);
     const thieves = base.G.playerOrder.filter((id) => id !== base.G.dreamMasterID);

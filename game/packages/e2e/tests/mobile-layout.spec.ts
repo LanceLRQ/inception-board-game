@@ -66,3 +66,43 @@ test.describe('手机牌桌 · iPhone 12/13 基线', () => {
     await expect(page.getByTestId('restart-button')).toBeVisible();
   });
 });
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 390, height: 664 },
+  { width: 844, height: 390 },
+]) {
+  test(`手机角色与世界观摘要 · ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/game/debug?tabletop=normal');
+    await waitForAssetsReady(page);
+    await page.locator('.tabletop-mobile-board .tabletop-board-body').evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const heading = page.locator('.tabletop-mobile-heading');
+    const role = heading.getByRole('button', { name: '你：空间女王' });
+    const world = heading.getByRole('button', { name: '世界观：盛夏' });
+    const more = heading.getByRole('button', { name: '同桌与世界观' });
+    let right = 0;
+    for (const button of [role, world, more]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const box = (await button.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x).toBeGreaterThanOrEqual(right);
+      right = box.x + box.width;
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+    for (const [button, name] of [
+      [role, '空间女王'],
+      [world, '盛夏'],
+    ] as const) {
+      await button.click();
+      const detail = page.getByTestId('card-detail-modal');
+      await expect(detail.getByRole('heading', { name, exact: true })).toBeVisible();
+      await detail.getByTestId('card-detail-close').click();
+    }
+    await page.getByTestId('card-0').click();
+    await expect(page.getByTestId('hand-commit-play')).toBeInViewport({ ratio: 1 });
+  });
+}

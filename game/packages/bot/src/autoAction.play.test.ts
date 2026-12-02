@@ -231,6 +231,19 @@ describe('nextAutoAction · Bot 应答策略', () => {
     expect(seen[master] ?? 'respondCancelUnlock').toBe('respondCancelUnlock');
   });
 
+  it('同窗的真人还没有响应时，名单后面的梦主 Bot 仍可及时抵消', () => {
+    const { s, master, t1 } = openWindow();
+    const w = s.G.pendingResponseWindow!;
+    const mixed = {
+      ...s,
+      G: { ...s.G, pendingResponseWindow: { ...w, responders: [t1, master] } },
+    };
+    const action = nextAutoAction(mixed, { humanPlayerIDs: [t1], policySeatIDs: [master] });
+    expect(action).toMatchObject({ playerID: master, move: 'respondCancelUnlock' });
+    const result = applyMove(game, mixed, action!);
+    expect(result.ok && result.state.G.pendingResponseWindow === null).toBe(true);
+  });
+
   it('梦主响应者直接被点到时发 respondCancelUnlock，且被运行器接受', () => {
     const { s, master } = openWindow();
     // 让梦主成为下一个响应者：其余人都已响应

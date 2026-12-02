@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { RecoveryCodeDialog } from '../../components/RecoveryCodeDialog';
 import { identityApi, isOfflineIdentity, type RecoveryStatus } from '../../lib/identityApi';
+import { setFingerprintConsent, useFingerprintConsent } from '@/lib/privacyConsent';
 import { rotateErrorKey } from '../../lib/recoveryCode';
 import { logger } from '../../lib/logger';
 import { useIdentityStore } from '../../stores/useIdentityStore';
@@ -31,6 +32,7 @@ export function AccountSection() {
   const token = useIdentityStore((s) => s.token);
   const nickname = useIdentityStore((s) => s.nickname);
   const avatar = useAvatar();
+  const consent = useFingerprintConsent();
 
   const signedIn = !!playerId && !!token;
   const offline = signedIn && isOfflineIdentity(token);
@@ -155,11 +157,28 @@ export function AccountSection() {
                 <KeyRound />
                 {t('recovery.account.rotate')}
               </Button>
-              <p className="text-xs text-muted-foreground">{t('lobby.fingerprintNotice')}</p>
             </>
           )}
         </div>
       )}
+
+      <div className="max-w-md border-t border-line pt-2 text-sm">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={consent === 'accepted'}
+            onChange={(e) => setFingerprintConsent(e.target.checked ? 'accepted' : 'declined')}
+            aria-describedby="settings-fingerprint-info"
+            className="size-4 accent-primary"
+          />
+          {t('privacy.switchLabel')}
+          {consent === null && <span className="ml-auto text-dim">{t('privacy.undecided')}</span>}
+        </label>
+        <p id="settings-fingerprint-info" className="text-sm text-dim">
+          {t('privacy.fingerprintInfo')} {t('privacy.withdrawInfo')}
+        </p>
+      </div>
 
       <Dialog
         open={confirmOpen}

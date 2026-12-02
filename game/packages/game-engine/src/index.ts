@@ -3,6 +3,13 @@
 // 导出游戏核心
 export { InceptionCityGame } from './game.js';
 export { WIN_REASONS, type WinReason } from './endCondition.js';
+export {
+  isMazeAllowedCard,
+  isMazeSelfBlockedMove,
+  isMazeSkillDisabled,
+  isMazeTargetImmune,
+} from './engine/maze.js';
+export { SKILLS_NOT_IMPLEMENTED } from './engine/skillCoverage.js';
 export { INVALID_MOVE } from './engine/invalidMove.js';
 export type { SetupState } from './game.js';
 export { createInitialState } from './setup.js';
@@ -23,6 +30,8 @@ export {
 export * from './config.js';
 export {
   getHandLimit,
+  getDrawTimeoutMs,
+  hasAvailableDrawSkill,
   getDiscardRequired,
   needsPlutoHellRoll,
   getTurnDrawCount,
@@ -221,7 +230,7 @@ export type {
 } from './runner/matchRunner.js';
 
 // 行动权：此刻在等谁、等什么（服务端据此决定计时与提示）
-export { listAwaiting } from './engine/actionRights.js';
+export { listAwaiting, RESTRICTED_MOVES } from './engine/actionRights.js';
 export { PLAY_MOVE_CARD_IDS, isCardForPlayMove } from './engine/playCardKinds.js';
 export type { Awaiting } from './engine/actionRights.js';
 

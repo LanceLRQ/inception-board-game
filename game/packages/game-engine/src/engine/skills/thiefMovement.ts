@@ -1,6 +1,7 @@
 // 盗梦者技能 · 移动、心锁与翻面
 // 对照：docs/manual/05-dream-thieves.md
 
+import { isMazeSkillDisabled, isMazeTargetImmune } from '../maze.js';
 import type { SetupState } from '../../setup.js';
 import {
   drawCards,
@@ -134,29 +135,6 @@ export function isShootClassCard(cardId: CardID): boolean {
   return SHOOT_CLASS_CARD_IDS.has(cardId);
 }
 
-// 迷宫允许的行动牌（对照：docs/manual/05-dream-thieves.md 筑梦师）
-const MAZE_ALLOWED_MOVES = new Set([
-  'playShoot',
-  'playShootAssassin',
-  'playShootDrill',
-  'playShootBurst',
-  'playShootDreamTransit',
-  'playUnlock',
-  'playPeek',
-  'playTelekinesis',
-  'playDeathDecree',
-  'playTimeStorm',
-  'playNightmareUnlock',
-  'playGreenRayArrest',
-]);
-
-/** 检查目标是否被迷宫影响且当前 move 不在白名单 */
-export function isMazeBlocked(state: SetupState, targetID: string, moveName: string): boolean {
-  if (!state.mazeState) return false;
-  if (state.mazeState.mazedPlayerID !== targetID) return false;
-  return !MAZE_ALLOWED_MOVES.has(moveName);
-}
-
 /**
  * KICK 的效果：与目标玩家交换梦境层；双方各自按天王星·苍穹世界观结算（同层互换不算改变层数）。
  * 出牌路径（playKick）与金星·镜界复制路径共用。目标不合法或被筑梦师·迷宫困住时返回 null。
@@ -167,7 +145,7 @@ export function applyKickEffect(
   selfID: string,
   targetID: string,
 ): SetupState | null {
-  if (isMazeBlocked(state, targetID, 'playKick')) return null;
+  if (isMazeTargetImmune(state, targetID)) return null;
   const self = state.players[selfID];
   const target = state.players[targetID];
   if (!self || !target) return null;
@@ -215,6 +193,7 @@ export function applyHlninoFlow(
   const player = state.players[playerID];
   if (!player || player.characterId !== 'thief_hlnino') return state;
   if (!player.isAlive) return state;
+  if (isMazeSkillDisabled(state, playerID)) return state;
   if (toLayer <= fromLayer) return state;
   // 抽 2 张（不计 skillUsed，因被动且每次移动都触发）
   return drawCards(state, playerID, 2);
@@ -257,7 +236,9 @@ export function applyBlackHoleAbsorb(
   if (targetLayer <= 0 || targetLayer > 4) return null;
   const targetLayerInfo = state.layers[targetLayer];
   if (!targetLayerInfo) return null;
-  const migrants = targetLayerInfo.playersInLayer.filter((id) => state.players[id]?.isAlive);
+  const migrants = targetLayerInfo.playersInLayer.filter(
+    (id) => state.players[id]?.isAlive && !isMazeTargetImmune(state, id),
+  );
   if (migrants.length === 0) return null;
 
   const s = markSkillUsed(state, selfID, BLACK_HOLE_ABSORB_SKILL_ID);
@@ -301,7 +282,8 @@ export function settleSpaceQueenObserve(state: SetupState): SetupState {
   for (const playerID of state.playerOrder) {
     const player = state.players[playerID];
     if (!player || !player.isAlive) continue;
-    if (player.characterId !== 'thief_space_queen') continue;
+    if (player.characterId !== 'thief_space_queen' || isMazeSkillDisabled(state, playerID))
+      continue;
     current = applySpaceQueenObserve(current, playerID) ?? current;
   }
   return current;
@@ -460,7 +442,9 @@ export function applyGaiaShift(
   const targetLayer = player.currentLayer + delta;
   if (targetLayer < 1 || targetLayer > 4) return null;
   // 同层其余玩家全部移动；一个人都没有时技能不产生任何效果，不能发动
-  const others = layerInfo.playersInLayer.filter((id) => id !== selfID);
+  const others = layerInfo.playersInLayer.filter(
+    (id) => id !== selfID && !isMazeTargetImmune(state, id),
+  );
   if (others.length === 0) return null;
 
   let s = markSkillUsed(state, selfID, GAIA_SKILL_ID);
@@ -485,7 +469,7 @@ export function ariesExtraDrawCount(state: SetupState): number {
 export function ariesExtraDrawLimit(state: SetupState, playerID: string): number {
   const player = state.players[playerID];
   if (!player || !player.isAlive || player.characterId !== 'thief_aries') return 0;
-  return ariesExtraDrawCount(state);
+  return isMazeSkillDisabled(state, playerID) ? 0 : ariesExtraDrawCount(state);
 }
 
 /**
@@ -513,6 +497,7 @@ export function isValidAriesExtraChoice(
   chosen: unknown,
 ): boolean {
   if (chosen === undefined || chosen === null) return true;
+  if (isMazeSkillDisabled(state, playerID)) return false;
   const player = state.players[playerID];
   if (!player || !player.isAlive || player.characterId !== 'thief_aries') return false;
   return (
@@ -531,31 +516,7 @@ export function isValidAriesExtraChoice(
 
 export const ARIES_STARDUST_SKILL_ID = 'thief_aries.skill_0';
 
-/** 找唯一活着的白羊（返回 playerID 或 null） */
-export function findAliveAriesID(state: SetupState): string | null {
-  for (const pid of state.playerOrder) {
-    const p = state.players[pid];
-    if (p && p.isAlive && p.characterId === 'thief_aries') return pid;
-  }
-  return null;
-}
-
-/** 白羊·星尘 触发条件：白羊存活、被击杀者在非迷失层、该层存在未翻梦魇牌 */
-export function canAriesStardustTrigger(
-  state: SetupState,
-  victimID: string,
-  victimLayerBeforeDeath: number,
-): boolean {
-  const ariesID = findAliveAriesID(state);
-  if (!ariesID) return false;
-  if (ariesID === victimID) return false; // 白羊自己被击杀时不触发（规则保守实现）
-  if (victimLayerBeforeDeath < 1) return false;
-  const ls = state.layers[victimLayerBeforeDeath as Layer];
-  if (!ls) return false;
-  if (!ls.nightmareId) return false;
-  if (ls.nightmareRevealed) return false;
-  return true;
-}
+export { findAliveAriesID, canAriesStardustTrigger } from '../death.js';
 
 /** 白羊·星尘 · 弃掉分支：将该层未翻梦魇牌弃入 usedNightmareIds（联动闪耀）并清空 pending */
 export function applyAriesStardustDiscard(state: SetupState): SetupState | null {
@@ -609,6 +570,7 @@ export const CANCER_SHELTER_SKILL_ID = 'thief_cancer.skill_1';
 
 /** 判断指定玩家当前是否与活着的巨蟹同层（含自己是巨蟹的情形），迷失层/死亡状态不计 */
 function isSameLayerAsAliveCancer(state: SetupState, playerID: string): boolean {
+  if (isMazeTargetImmune(state, playerID)) return false;
   const p = state.players[playerID];
   if (!p || !p.isAlive) return false;
   if (p.currentLayer < 1) return false;
@@ -616,7 +578,8 @@ function isSameLayerAsAliveCancer(state: SetupState, playerID: string): boolean 
   if (!layerInfo) return false;
   for (const pid of layerInfo.playersInLayer) {
     const other = state.players[pid];
-    if (other && other.isAlive && other.characterId === 'thief_cancer') return true;
+    if (other?.isAlive && other.characterId === 'thief_cancer' && !isMazeSkillDisabled(state, pid))
+      return true;
   }
   return false;
 }

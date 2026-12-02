@@ -8,6 +8,32 @@ import { type MoveCtx, guardTurnPhase, isAdjacent } from './common.js';
 import { activateNightmareOnLayer } from './nightmareEffects.js';
 import { resolveBribePick } from './settlement.js';
 
+// docs/manual/07-nightmare-cards.md 回音萦绕、邪念瘟疫。参数形状由 moveArgs 校验。
+function validUnlockParams(
+  G: SetupState,
+  layer: number,
+  nightmareId: string,
+  params?: Record<string, unknown>,
+): boolean {
+  if (nightmareId === 'nightmare_echo') {
+    return (
+      typeof params?.targetLayer === 'number' &&
+      params.targetLayer >= 1 &&
+      !!G.layers[params.targetLayer] &&
+      (params.action === 'add' || params.action === 'restore')
+    );
+  }
+  const targets = params?.bribedTargets;
+  return (
+    Array.isArray(targets) &&
+    new Set(targets).size === targets.length &&
+    targets.every(
+      (id: string) =>
+        G.players[id]?.isAlive && G.players[id]?.currentLayer === layer && isOutwardThief(G, id),
+    )
+  );
+}
+
 export const masterMoves = {
   // 梦主的免费移动：出牌阶段不用功能牌移到相邻的另一层，每回合仅一次
   // 对照：docs/manual/03-game-flow.md:82
@@ -33,6 +59,45 @@ export const masterMoves = {
           },
         },
       });
+    },
+    client: false,
+  },
+
+  // docs/manual/04-action-cards.md 梦魇解封：打牌者当即决定，梦主决定牌文点名的参数。
+  respondNightmareUnlock: {
+    move: (
+      { G, ctx, random }: MoveCtx,
+      choice: 'activate' | 'discard',
+      params?: Record<string, unknown>,
+    ) => {
+      const pending = G.pendingNightmareUnlock;
+      if (!pending || ctx.currentPlayer !== pending.playerID) return INVALID_MOVE;
+      const { layer, nightmareId, playerID } = pending;
+      const next = { ...G, pendingNightmareUnlock: null };
+      if (choice === 'discard') return discardNightmareOnLayer(next, layer);
+      if (nightmareId === 'nightmare_echo' || nightmareId === 'nightmare_plague') {
+        if (playerID !== G.dreamMasterID) {
+          return { ...next, pendingNightmareParams: { layer, nightmareId, activatorID: playerID } };
+        }
+        if (!validUnlockParams(G, layer, nightmareId, params)) return INVALID_MOVE;
+      }
+      return activateNightmareOnLayer(next, layer, random, params);
+    },
+    client: false,
+  },
+
+  resolveNightmareParams: {
+    move: ({ G, ctx, random }: MoveCtx, params: Record<string, unknown>) => {
+      const pending = G.pendingNightmareParams;
+      if (!pending || ctx.currentPlayer !== G.dreamMasterID) return INVALID_MOVE;
+      const { layer, nightmareId } = pending;
+      if (!validUnlockParams(G, layer, nightmareId, params)) return INVALID_MOVE;
+      return activateNightmareOnLayer(
+        { ...G, pendingNightmareParams: null },
+        layer,
+        random,
+        params,
+      );
     },
     client: false,
   },

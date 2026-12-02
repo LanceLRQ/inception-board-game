@@ -9,10 +9,17 @@ import {
   expect,
   disableAutoDraw,
   getDiscardPrompt,
+  selectAndPlayCard,
   waitForAppReady,
   waitVisibleAnswering,
 } from './fixtures/index.js';
-import { ENGINE_SCHEMA, readSavedMeta, seedSave, validMeta } from './fixtures/localSave.js';
+import {
+  ENGINE_SCHEMA,
+  readSavedMeta,
+  readSavedSetup,
+  seedSave,
+  validMeta,
+} from './fixtures/localSave.js';
 
 /** 等存档落盘并稳定：已写入且连续两次读到的版本号一致 */
 async function waitForSaveSettled(page: Page): Promise<{ turn: number; stateID: number }> {
@@ -43,9 +50,9 @@ async function handOf(page: Page): Promise<Array<string | null>> {
 }
 
 /** 开一局 4 人局，抽一张牌后停在行动阶段（此时没有任何东西会自己往前走） */
-async function startAndDraw(page: Page): Promise<void> {
+async function startAndDraw(page: Page, url = LOCAL_MATCH_URL): Promise<void> {
   await disableAutoDraw(page);
-  await page.goto(LOCAL_MATCH_URL);
+  await page.goto(url);
   await waitForAppReady(page);
   await page.getByRole('button', { name: /开始游戏|Start/ }).click();
   const draw = page.getByTestId('action-draw');
@@ -87,25 +94,69 @@ test.describe('人机对局本地存档', () => {
     });
   });
 
-  test('选「开新局」：存档被清除，之后重新选人数开局', async ({ page }) => {
-    await startAndDraw(page);
+  test('窥视并确认后刷新，从 IndexedDB 恢复本人看过的第二层金库', async ({ page }) => {
+    // 此种子的 4 人局真人首回合持有梦境窥视，第二层是秘密，贿赂决定由梦主 Bot 应答。
+    await startAndDraw(page, '/local?seed=local-peek-1&botplay=off&botpace=fast');
+    const card = page.getByTestId('human-hand').locator('[title="梦境窥视"]').first();
+    const testId = await card.getAttribute('data-testid');
+    await selectAndPlayCard(page, Number(testId!.replace('card-', '')));
+    await page.getByTestId('target-layer-2').click();
+    await page.getByTestId('target-layer-confirm').click();
+    await expect(page.getByTestId('peeker-vault-reveal-dialog')).toContainText('秘密');
+    await page.getByTestId('peeker-vault-reveal-ack').click();
+    await expect(page.getByTestId('peeker-vault-reveal-dialog')).toHaveCount(0);
     await waitForSaveSettled(page);
 
     await page.reload();
-    await waitForAppReady(page);
-    await expect(page.getByTestId('local-resume-prompt')).toBeVisible({ timeout: 10_000 });
-    await page.getByTestId('local-resume-new').click();
+    await page.getByTestId('local-resume-continue').click();
+    await expect(page.getByTestId('layer-focus-2')).toHaveAccessibleName(/仅你可见/);
+    await expect(page.getByTestId('layer-focus-1')).toHaveAccessibleName(/未查看/);
+    await expect(page.getByTestId('peeker-vault-reveal-dialog')).toHaveCount(0);
+    const row = page.getByTestId('layer-row-2');
+    await expect(row.getByAltText('秘密').or(row.getByText('秘密', { exact: true }))).toHaveCount(
+      1,
+    );
+  });
 
-    await expect(page.getByRole('button', { name: /开始游戏|Start/ })).toBeVisible();
-    expect(await readSavedMeta(page)).toBeNull();
-
-    // 再刷新也不会再提示
+  test('进入新局设置时保留旧档，返回续玩或刷新后仍可继续；确认开始才换局', async ({ page }) => {
+    await startAndDraw(page);
+    const saved = await waitForSaveSettled(page);
     await page.reload();
     await waitForAppReady(page);
-    await expect(page.getByRole('button', { name: /开始游戏|Start/ })).toBeVisible({
-      timeout: 10_000,
-    });
-    await expect(page.getByTestId('local-resume-prompt')).toHaveCount(0);
+
+    await page.getByTestId('local-resume-new').click();
+    await expect(page.getByRole('link', { name: /返回首页|Back to home/ })).toHaveAttribute(
+      'href',
+      '/',
+    );
+    expect(await readSavedMeta(page)).toEqual(saved);
+    await page.getByRole('button', { name: /返回续玩|Back to saved match/ }).click();
+    await expect(page.getByTestId('local-resume-continue')).toBeVisible();
+
+    await page.getByTestId('local-resume-new').click();
+    await page.reload();
+    await expect(page.getByTestId('local-resume-prompt')).toBeVisible();
+    expect(await readSavedMeta(page)).toEqual(saved);
+    await page.getByTestId('local-resume-new').click();
+    await page.getByRole('button', { name: '10', exact: true }).click();
+    await page.getByText(/规则选项|Rule options/, { exact: true }).click();
+    const options = page.getByRole('checkbox');
+    await expect(options).toHaveCount(2);
+    for (const option of await options.all()) {
+      await expect(option).not.toBeChecked();
+      await option.check();
+    }
+    await page.getByRole('button', { name: /开始游戏|Start/ }).click();
+    await expect(page.getByRole('link', { name: /返回首页|Back to home/ })).toHaveCount(0);
+    await expect
+      .poll(() => readSavedSetup(page), { timeout: 15_000 })
+      .toEqual({
+        numPlayers: 10,
+        exCardsEnabled: true,
+        expansionEnabled: true,
+      });
+    await page.reload();
+    await expect(page.getByTestId('local-resume-summary')).toContainText('10');
   });
 
   test('存档里的状态损坏：继续时丢弃并开新局，不崩溃', async ({ page }) => {

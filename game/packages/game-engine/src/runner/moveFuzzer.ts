@@ -137,6 +137,14 @@ function fuzzArg(name: string, G: SetupState, actor: string, rnd: () => number):
     return pick(rnd, G.pendingShootMove.choices);
   }
   // 黑洞·吞噬的交牌：名单里的人从自己手里交一张
+  if (n === 'cards' && G.pendingKillHandover) return sample(rnd, hand, G.pendingKillHandover.count);
+  if (n === 'activate') return rnd() < 0.5;
+  if (n === 'choice' && G.pendingNightmareUnlock) return pick(rnd, ['activate', 'discard']);
+  if (n === 'params' && G.pendingNightmareParams) {
+    return G.pendingNightmareParams.nightmareId === 'nightmare_echo'
+      ? { targetLayer: G.pendingNightmareParams.layer, action: 'add' }
+      : { bribedTargets: [] };
+  }
   if (n === 'cardid' && G.pendingBlackHoleLevy?.waiting.includes(actor)) return pick(rnd, hand);
   // 雅典娜·急智的应答：从弃牌堆里选一张，或放弃
   if (n === 'cardid' && G.pendingAthenaWit?.athenaID === actor) {

@@ -68,15 +68,17 @@ describe('Death & Lost Layer', () => {
       expect(next.players.P1!.currentLayer).toBe(LOST_LAYER);
       expect(next.players.P1!.deathTurn).toBe(3);
     });
-    it('hands the first two cards to the killer', () => {
+    it('kills immediately and lets the victim choose two cards', () => {
       const s = makeState();
       const withThree = {
         ...s,
         players: { ...s.players, P1: { ...s.players.P1!, hand: ['c1', 'c2', 'c9'] as CardID[] } },
       };
       const next = killPlayer(withThree, 'P1', 'P2');
-      expect(next.players.P2!.hand).toEqual(['c3', 'c1', 'c2']);
-      expect(next.players.P1!.hand).toEqual(['c9']);
+      expect(next.players.P2!.hand).toEqual(['c3']);
+      expect(next.players.P1!.hand).toEqual(['c1', 'c2', 'c9']);
+      expect(next.players.P1!.currentLayer).toBe(0);
+      expect(next.pendingKillHandover).toEqual({ victimID: 'P1', killerID: 'P2', count: 2 });
     });
     it('hands over everything when the victim holds fewer than two', () => {
       const s = makeState();

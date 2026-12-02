@@ -1,6 +1,7 @@
 // SHOOT 系列出牌：普通 SHOOT 与四种变体（梦境穿梭剂、刺客之王、爆甲螺旋、炸裂弹头），
 // 以及发动方选择目标移动到哪一层。共同的结算在 shootResolution.ts。
 
+import { isMazeSkillDisabled, isMazeSelfBlockedMove } from '../engine/maze.js';
 import type { CardID } from '@icgame/shared';
 import { INVALID_MOVE } from '../engine/invalidMove.js';
 import { isCardForPlayMove } from '../engine/playCardKinds.js';
@@ -22,7 +23,10 @@ export const shootMoves = {
       if (!isCardForPlayMove('playShoot', cardId)) return INVALID_MOVE;
       // 射手·禁足：仅射手角色可阻止移动
       const shooter = G.players[ctx.currentPlayer];
-      const canPrevent = preventMove && shooter?.characterId === 'thief_sagittarius';
+      const canPrevent =
+        preventMove &&
+        shooter?.characterId === 'thief_sagittarius' &&
+        !isMazeSkillDisabled(G, ctx.currentPlayer);
       return applyShootByCard(G, ctx, targetPlayerID, cardId, {
         decreeId,
         preventMove: canPrevent,
@@ -54,6 +58,7 @@ export const shootMoves = {
         if (typeof targetOrLayer !== 'string') return INVALID_MOVE;
         return applyShootByCard(G, ctx, targetOrLayer, cardId, { decreeId });
       } else if (mode === 'transit') {
+        if (isMazeSelfBlockedMove(G, ctx.currentPlayer, 'playDreamTransit')) return INVALID_MOVE;
         // 自己移动到相邻层
         if (typeof targetOrLayer !== 'number') return INVALID_MOVE;
         if (!isAdjacent(self.currentLayer, targetOrLayer)) return INVALID_MOVE;

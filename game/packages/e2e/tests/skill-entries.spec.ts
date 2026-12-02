@@ -407,14 +407,15 @@ test.describe('界面可点但引擎必拒：按引擎条件过滤', () => {
 });
 
 test.describe('SHOOT 的目标限制与射手·禁足', () => {
-  test('缺省场景：隐藏不可选的跨层目标', async ({ page }) => {
+  test('缺省场景：跨层目标置灰并说明需同层', async ({ page }) => {
     await openScene(page, '/game/debug');
     await selectAndPlayCard(page, await handIndexOf(page, 'SHOOT'));
     await expect(page.getByTestId('target-player-picker-dialog')).toBeVisible();
     const options = page.getByTestId(/^target-player-\d+$/);
     await expect(options).not.toHaveCount(0);
-    await expect(options.and(page.locator(':disabled'))).toHaveCount(0);
-    await expect(page.locator('[data-reason="sameLayer"]')).toHaveCount(0);
+    const blocked = options.and(page.locator(':disabled'));
+    await expect(blocked.first()).toHaveText(/第 \d+ 层 · 需同层/);
+    await expect(blocked.first()).not.toContainText(/L\d/);
   });
 
   test('恐怖分子·远程：任意层的目标都可选', async ({ page }) => {

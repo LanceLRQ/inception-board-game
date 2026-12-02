@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import type { MatchController } from '../controllerTypes';
 import type { StageState } from '../model/stageState';
-import { buildSeatViews } from '../model/seatModel';
+import { buildSeatViews, currentWorldView } from '../model/seatModel';
 import { markersBySeat } from '../seatMarkers';
 import { awaitedSeatIDs } from '../awaitingNotice';
-import { getCharacterSkillSummary } from '../../../lib/cards';
 import { Dialog, DialogTitle } from '../../ui/dialog';
 import { PlayerAvatar } from '../../PlayerIdentity/PlayerAvatar';
 import { PlayerName } from '../../PlayerIdentity/PlayerName';
@@ -19,6 +18,7 @@ export function MobileTableInfo({
   state: StageState;
 }) {
   const [open, setOpen] = useState(false);
+  const world = currentWorldView(state);
   const seats = buildSeatViews(
     state,
     controller.stage ? markersBySeat(controller.stage.seats) : undefined,
@@ -59,24 +59,21 @@ export function MobileTableInfo({
             </div>
           ))}
         </div>
-        {(controller.view?.activeWorldViews ?? []).map((id) => {
-          const info = getCharacterSkillSummary(id);
-          return (
-            <section className="tabletop-world" key={id}>
-              <strong>{info?.worldView?.name ?? info?.name}</strong>
-              <p>{info?.worldView?.description}</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  controller.preview.open(id);
-                }}
-              >
-                查看完整说明 ↗
-              </button>
-            </section>
-          );
-        })}
+        {world && (
+          <section className="tabletop-world">
+            <strong>{world.name}</strong>
+            <p>{world.description}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                controller.preview.open(world.id);
+              }}
+            >
+              查看完整说明 ↗
+            </button>
+          </section>
+        )}
       </Dialog>
     </>
   );

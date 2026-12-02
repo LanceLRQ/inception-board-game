@@ -9,7 +9,6 @@ import {
   BLACK_HOLE_ABSORB,
   CHEMIST_INJECT,
   CHEMIST_REFINE,
-  CHESS_TRANSPOSE,
   DARWIN_EVOLUTION,
   GEMINI_CHOICE,
   GEMINI_SYNC,
@@ -99,25 +98,11 @@ describe('技能项：次数用完后置灰并说明', () => {
     ).not.toContain(CHEMIST_REFINE);
   });
 
-  it('整局限次的技能读整局记录（棋局·易位每局 2 次）', () => {
-    const base = {
-      characterId: 'dm_chess',
-      faction: 'master' as const,
-      isDreamMaster: true,
-      unopenedVaults: 4,
-    };
-    expect(entryFor(ctx(base), CHESS_TRANSPOSE)?.enabled).toBe(true);
-    const used = entryFor(
-      ctx({ ...base, skillUsedThisGame: { 'dm_chess.skill_0': 2 } }),
-      CHESS_TRANSPOSE,
-    )!;
-    expect(used.enabled).toBe(false);
-    expect(used.reason?.key).toBe('skill.reason.usedUpGame');
-    // 回合记录里写了也不算
-    expect(
-      entryFor(ctx({ ...base, skillUsedThisTurn: { 'dm_chess.skill_0': 2 } }), CHESS_TRANSPOSE)
-        ?.enabled,
-    ).toBe(true);
+  it('棋局·易位只在开库前询问，主动技能面板没有此入口', () => {
+    const entries = getAvailableActiveSkills(
+      ctx({ characterId: 'dm_chess', isDreamMaster: true, faction: 'master' }),
+    );
+    expect(entries.map((skill) => skill.id)).not.toContain('dm_chess.skill_0');
   });
 
   it('次数上限随局面变化：哈雷每成功解封一次可用一次', () => {

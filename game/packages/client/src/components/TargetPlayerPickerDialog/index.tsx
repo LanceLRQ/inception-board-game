@@ -20,7 +20,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog';
-import { computeTargetOptions } from './logic';
+import { computeTargetOptions, type TargetDisabledReason } from './logic';
+
+const reasonLabels: Record<TargetDisabledReason, string> = {
+  sameLayer: '需同层',
+  masterTarget: '不可指定梦主',
+  maze: '迷宫免疫',
+};
 
 export interface TargetPlayerPickerDialogProps {
   /** 控制 open；传入 null/undefined 表示关闭 */
@@ -28,6 +34,7 @@ export interface TargetPlayerPickerDialogProps {
     card: string;
     move: string;
   } | null;
+  mazedPlayerID?: string | null;
   viewerPlayerID: string;
   viewerLayer: number;
   players: Record<
@@ -55,6 +62,7 @@ export interface TargetPlayerPickerDialogProps {
 export function TargetPlayerPickerDialog({
   pending,
   viewerPlayerID,
+  mazedPlayerID = null,
   viewerLayer,
   players,
   dreamMasterID,
@@ -82,6 +90,7 @@ export function TargetPlayerPickerDialog({
   const cardName = pending?.card ? (cardNameOf?.(pending.card) ?? pending.card) : '';
   const options = computeTargetOptions({
     cardId: pending?.card,
+    mazedPlayerID,
     viewerLayer,
     viewerPlayerID,
     players,
@@ -91,7 +100,7 @@ export function TargetPlayerPickerDialog({
     ...(viewerCharacterId !== undefined ? { viewerCharacterId } : {}),
     ...(viewerHandCount !== undefined ? { viewerHandCount } : {}),
     ...(masterCharacterId !== undefined ? { masterCharacterId } : {}),
-  }).filter((opt) => !opt.disabled);
+  }).sort((a, b) => Number(a.disabled) - Number(b.disabled));
 
   return (
     <Dialog
@@ -137,8 +146,10 @@ export function TargetPlayerPickerDialog({
                   title={
                     opt.crossLayerAllowed ? '你的角色或世界观允许这张 SHOOT 打向别的层' : undefined
                   }
+                  disabled={opt.disabled}
                   onClick={() => setPicked(opt.id)}
-                  className="tabletop-target-option cursor-pointer"
+                  className="tabletop-target-option cursor-pointer disabled:cursor-not-allowed"
+                  data-reason={opt.reason ?? undefined}
                   aria-pressed={picked === opt.id}
                   data-testid={`target-player-${opt.id}`}
                 >
@@ -146,10 +157,12 @@ export function TargetPlayerPickerDialog({
                     <strong>
                       <PlayerName name={opt.name} characterId={players[opt.id]?.characterId} />
                     </strong>
-                    <small>第 {players[opt.id]?.currentLayer} 层</small>
-                    {opt.crossLayerAllowed && opt.crossLayerNumber !== null && (
-                      <small>第 {opt.crossLayerNumber} 层可跨层射击</small>
-                    )}
+                    <small>
+                      第 {opt.currentLayer} 层
+                      {opt.reason
+                        ? ` · ${reasonLabels[opt.reason]}`
+                        : opt.crossLayerAllowed && ' · 可跨层射击'}
+                    </small>
                   </span>
                 </button>
               </div>
@@ -162,7 +175,11 @@ export function TargetPlayerPickerDialog({
           type="button"
           className="tabletop-primary"
           data-testid="target-player-confirm"
-          disabled={confirming || picked === null || !options.some((opt) => opt.id === picked)}
+          disabled={
+            confirming ||
+            picked === null ||
+            !options.some((opt) => opt.id === picked && !opt.disabled)
+          }
           onClick={() => {
             if (confirming || picked === null) return;
             setConfirming(true);

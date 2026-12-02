@@ -177,6 +177,7 @@ describe('OOT-02 · 梦境窥视三段式（F5~F8 red test）', () => {
       const s = r as SetupState;
       expect(s.pendingPeekDecision).toEqual({ peekerID: 'p1', targetLayer: 3 });
       expect(s.peekReveal).toBeNull();
+      expect(s.peekedVaultsByPlayer).toEqual({});
       // action_dream_peek 进弃牌堆
       expect(s.deck.discardPile).toContain(PEEK_CARD);
       // 玩家 p1 手牌少 1 张
@@ -194,6 +195,7 @@ describe('OOT-02 · 梦境窥视三段式（F5~F8 red test）', () => {
       const s = r as SetupState;
       expect(s.pendingPeekDecision).toBeNull();
       expect(s.peekReveal).toEqual({ peekerID: 'p1', revealKind: 'vault', vaultLayer: 2 });
+      expect(s.peekedVaultsByPlayer).toEqual({ p1: { 2: 'coin' } });
     });
 
     it('贿赂池完全为空 → 同样直接挂 peekReveal', () => {
@@ -235,6 +237,7 @@ describe('OOT-02 · 梦境窥视三段式（F5~F8 red test）', () => {
       const s = r as SetupState;
       expect(s.pendingPeekDecision).toBeNull();
       expect(s.peekReveal).toEqual({ peekerID: 'p1', revealKind: 'vault', vaultLayer: 3 });
+      expect(s.peekedVaultsByPlayer).toEqual({ p1: { 3: 'coin' } });
       expect(s.players.p1!.bribeReceived).toBe(0);
       // 贿赂池状态无变化
       expect(s.bribePool.filter((b) => b.status === 'inPool').length).toBe(2);
@@ -249,6 +252,7 @@ describe('OOT-02 · 梦境窥视三段式（F5~F8 red test）', () => {
       const s = r as SetupState;
       expect(s.pendingPeekDecision).toBeNull();
       expect(s.peekReveal).toEqual({ peekerID: 'p1', revealKind: 'vault', vaultLayer: 3 });
+      expect(s.peekedVaultsByPlayer).toEqual({ p1: { 3: 'coin' } });
       expect(s.players.p1!.bribeReceived).toBe(1);
       // 池剩 1 张 inPool
       expect(s.bribePool.filter((b) => b.status === 'inPool').length).toBe(1);
@@ -313,7 +317,7 @@ describe('OOT-02 · 梦境窥视三段式（F5~F8 red test）', () => {
       expect(r).toBe('INVALID_MOVE');
     });
 
-    it('成功：清 peekReveal + moveCounter + 1', () => {
+    it('确认旧存档已揭示的窗口：保留恢复后看到的这一层并推进计数', () => {
       const s0 = sceneBeforePeek();
       const s = {
         ...s0,
@@ -325,6 +329,7 @@ describe('OOT-02 · 梦境窥视三段式（F5~F8 red test）', () => {
       const s2 = r as SetupState;
       expect(s2.peekReveal).toBeNull();
       expect(s2.moveCounter).toBe(mcBefore + 1);
+      expect(s2.peekedVaultsByPlayer).toEqual({ p1: { 3: 'coin' } });
     });
   });
 
@@ -501,6 +506,7 @@ describe('OOT-03 · 梦境窥视效果② 梦主查看贿赂牌（F10 red test�
         targetThiefID: 'p2',
       });
       expect(s.pendingPeekDecision).toBeNull();
+      expect(s.peekedVaultsByPlayer).toEqual({});
       // 梦主手牌少 1 张
       expect(s.players.pM!.hand).toEqual([]);
       // action_dream_peek 进弃牌堆

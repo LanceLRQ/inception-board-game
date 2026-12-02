@@ -57,7 +57,6 @@
     "players": "Players",
     "nicknameLabel": "Pick a nickname",
     "nicknamePlaceholder": "3–12 characters",
-    "fingerprintNotice": "Online sign-in sends a browser fingerprint hash to the game server to help detect cheating in matchmaking.",
     "continue": "Continue",
     "maxPlayers": "Max Players",
     "codeHint": "Enter a 6-character room code",
@@ -74,6 +73,20 @@
     "errorGeneric": "Error: {{message}}",
     "resume_match": "Back to match",
     "loading": "Connecting to server..."
+  },
+  "privacy": {
+    "noticeTitle": "Anti-cheat and game information",
+    "fingerprintInfo": "When you enable quick matchmaking, your browser sends an anonymous fingerprint hash to the game server for anti-cheat checks. This does not collect your name, phone number, or email address.",
+    "ageInfo": "This non-commercial fan recreation is recommended for players aged 18 and over.",
+    "changeInfo": "You can change or withdraw your consent at any time in Settings.",
+    "accept": "Agree and enable matchmaking",
+    "decline": "Keep matchmaking off (friend rooms only)",
+    "switchLabel": "Browser fingerprint for anti-cheat",
+    "undecided": "Undecided",
+    "withdrawInfo": "Turning this off stops future collection and reporting. You can still create and join friend rooms.",
+    "dataTitle": "Privacy and data",
+    "accountInfo": "The server associates the hash with your anonymous player account to identify devices shared with banned accounts.",
+    "ageTitle": "Age guidance (18+)"
   },
   "matchmaking": {
     "title": "Quick Match",
@@ -123,7 +136,13 @@
     "deck": "Deck",
     "layers": "Dream Layers"
   },
+  "matchRules": {
+    "title": "Rule options",
+    "exCardsEnabled": "EX Shift",
+    "expansionEnabled": "Expansion characters (Green Ray / Darwin)"
+  },
   "localMatch": {
+    "backToSaved": "Back to saved match",
     "title": "Practice Match",
     "playerCount": "Players",
     "humanPlusBot": "You + {{count}} AI",
@@ -244,7 +263,8 @@
   "settings": {
     "title": "Settings",
     "appearance": "Appearance",
-    "theme": "Theme",
+    "appearanceScope": "Site themes and decorative effects apply outside matches. The table always uses its modern dark appearance. Reduce motion applies everywhere.",
+    "theme": "Site theme",
     "nickname": "Nickname",
     "avatar": "Avatar",
     "language": "Language",
@@ -253,13 +273,14 @@
     "audio": {
       "heading": "Audio",
       "volume": "Volume",
+      "matchMute": "Mute match sounds",
       "muted": "Muted",
       "on": "Muted",
       "off": "Sound On"
     }
   },
   "theme": {
-    "pick": "Choose theme",
+    "pick": "Choose theme (outside matches)",
     "names": {
       "noir": "Cinematic Noir",
       "blueprint": "Architect's Blueprint",
@@ -294,11 +315,11 @@
       },
       "desat": {
         "name": "Desaturate card art",
-        "desc": "Card art in play turns monochrome; the detail view keeps the original"
+        "desc": "Mutes card colours on theme pages that support this effect"
       },
       "tint": {
         "name": "Layer tinting",
-        "desc": "Swaps the accent colour for the focused layer's cinematic tint"
+        "desc": "Changes the accent colour by dream layer on supported theme pages"
       }
     }
   },
@@ -367,10 +388,13 @@
   },
   "match": {
     "reject": {
+      "stale_response": "The match just changed. Check the current state and try again.",
       "too_fast": "Too fast",
       "not_allowed": "You can't do that right now",
       "network": "Network unstable, action not delivered"
     },
+    "waiting_shooter": "Waiting for {{name}}, the shooter, to respond",
+    "waiting_gravity": "Waiting for {{name}} to pick a card",
     "waiting_others": "Waiting for other players to respond",
     "waiting_master": "Waiting for the Dream Master to respond",
     "waiting_auto": "This step can't be handled right now, please wait",
@@ -447,6 +471,7 @@
     "progress": "Reading progress"
   },
   "about": {
+    "intro": "Inception City Online is a fan recreation of the multiplayer board game.",
     "title": "About",
     "copyright": "Original board game Inception City © publisher"
   },
@@ -640,6 +665,7 @@
     "reason": {
       "usedUp": "Used up this turn ({{used}}/{{limit}})",
       "usedUpGame": "Used up this match ({{used}}/{{limit}})",
+      "maze": "The maze prevents this action",
       "noTarget": "No valid target",
       "noTransitInDiscard": "No Dream Transit in the discard pile",
       "noTransitInHand": "You have no Dream Transit in hand",
@@ -913,6 +939,7 @@
       "noPeekTarget": "No thief holds a bribe card to inspect",
       "noHeartLock": "This layer has no heart locks left to unlock",
       "unlockLimit": "You have used all your unlocks this turn and cannot unlock with Unlock",
+      "maze": "The maze prevents playing this card",
       "noNightmareTarget": "No layer still has a face-down nightmare"
     },
     "wait": "Waiting"
@@ -964,12 +991,46 @@
     "aria": "Unlock response",
     "title": "{{name}} unlocks layer {{layer}}",
     "countdown": "Auto-pass in {{seconds}}s · play Unlock to cancel",
+    "locksLeft": "Locks remaining: {{count}}",
+    "vaultPublic": "Revealed: {{content}}",
+    "vaultMemory": "You saw: {{content}}",
+    "vaultKnown": "Vault: {{content}}",
+    "vaultUnknown": "Vault not viewed",
+    "peekSeen": "Seen: {{content}}",
+    "peekUnseen": "Not viewed",
     "noTimer": "Play Unlock to cancel, otherwise it resolves",
     "noCard": "No Unlock in hand, you can only pass",
     "play": "Play Unlock",
     "pass": "Pass"
   },
   "awaited": {
+    "shootSkill": {
+      "activate": "Activate",
+      "pass": "Pass",
+      "scorpius": {
+        "title": "Scorpius · Sting",
+        "body": "Have {{name}} roll two dice and use their difference (a tie counts as 1)."
+      },
+      "soulSculptor": {
+        "title": "Soul Sculptor · Sculpt",
+        "body": "{{name}} rolled {{roll}}. You may use their hand size ({{count}}) as the final result."
+      },
+      "taurus": {
+        "title": "Taurus · Horn",
+        "body": "{{name}} rolled {{roll}}. You may roll one die and kill the target if you roll higher."
+      }
+    },
+    "handover": {
+      "title": "Hand over cards",
+      "body": "Choose {{count}} cards from your hand to give to {{name}}.",
+      "open": "Choose cards",
+      "confirm": "Give cards"
+    },
+    "nightmare": {
+      "title": "Nightmare Unlock",
+      "choose": "Choose nightmare effect",
+      "body": "Level {{layer}} revealed {{card}}."
+    },
     "aria": "Pending response",
     "countdown": "The system acts for you in {{seconds}}s",
     "playerLine": "{{name}}",

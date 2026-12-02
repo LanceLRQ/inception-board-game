@@ -62,13 +62,11 @@ describe('createLocalMatchSaves', () => {
     expect(await store.get('local-match:state')).toBeUndefined();
   });
 
-  it('引擎状态版本对不上：丢弃存档并记警告', async () => {
-    await saves.save(input);
-    const newer = createLocalMatchSaves(store, { engineSchema: ENGINE + 1 });
-    expect(await newer.readMeta()).toBeNull();
-    expect(logger.warn).toHaveBeenCalled();
-    // 存档已被清掉，换回旧版本也读不到了
+  it.each([ENGINE + 1, -1])('引擎状态版本 %s 无法读取：丢弃存档并记警告', async (version) => {
+    await createLocalMatchSaves(store, { engineSchema: version }).save(input);
     expect(await saves.readMeta()).toBeNull();
+    expect(logger.warn).toHaveBeenCalled();
+    expect(await store.get('local-match:state')).toBeUndefined();
   });
 
   it('存档格式版本对不上：丢弃', async () => {

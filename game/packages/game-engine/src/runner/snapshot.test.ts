@@ -1,6 +1,7 @@
 // 快照恢复时的形状校验
 
 import { describe, it, expect } from 'vitest';
+import { checkStateInvariants } from '../engine/stateInvariants.js';
 import { InceptionCityGame } from '../game.js';
 import type { SetupState } from '../setup.js';
 import { CURRENT_SCHEMA_VERSION } from '../migrations.js';
@@ -87,6 +88,25 @@ describe('对局运行器 · 快照校验', () => {
 
     it.each(cases)('不带 Game 定义：%s 时不校验', (_label, raw) => {
       expect(() => matchFromSnapshot<SetupState>(raw)).not.toThrow();
+    });
+
+    it.each([
+      undefined,
+      [],
+      { ghost: {} },
+      { '0': [] },
+      { '0': { 0: 'empty' } },
+      { '0': { 5: 'coin' } },
+      { '0': { '01': 'coin' } },
+      { '0': { 2: 'invalid' } },
+    ])('拒绝损坏的窥视快照 %j', (value) => {
+      const raw = broken((s) => {
+        gOf(s).peekedVaultsByPlayer = value;
+      });
+      expect(checkStateInvariants((raw as { G: unknown }).G).join(' ')).toContain(
+        'peekedVaultsByPlayer',
+      );
+      expect(() => matchFromSnapshot(raw, game)).toThrow('peekedVaultsByPlayer');
     });
 
     it('合法快照带 Game 定义通过校验', () => {

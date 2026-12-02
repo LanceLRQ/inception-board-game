@@ -1,6 +1,7 @@
 // 盗梦者技能 · SHOOT 与掷骰：改骰、改目标、跨层、击杀相关
 // 对照：docs/manual/05-dream-thieves.md
 
+import { isMazeSkillDisabled } from '../maze.js';
 import type { SetupState, PlayerSetup } from '../../setup.js';
 import { drawCards, movePlayerToLayer, discardCards, setLayerHeartLock } from '../../stateOps.js';
 import { killPlayer, SAGITTARIUS_KILLS_THIS_TURN_KEY } from '../death.js';
@@ -166,7 +167,7 @@ export function settleVirgoPerfect(state: SetupState, shootRoll: number): SetupS
   for (const playerID of state.playerOrder) {
     const player = state.players[playerID];
     if (!player || !player.isAlive) continue;
-    if (player.characterId !== 'thief_virgo') continue;
+    if (player.characterId !== 'thief_virgo' || isMazeSkillDisabled(state, playerID)) continue;
     if (current.pendingVirgoChoice) continue;
     current = {
       ...current,
@@ -281,6 +282,7 @@ export function canPiscesEvade(player: PlayerSetup): boolean {
 /** 执行双鱼闪避：移到 currentLayer-1（第 1 层则进入迷失层，不算被击杀）+ 翻面 */
 export function applyPiscesEvade(state: SetupState, selfID: string): SetupState | null {
   const player = state.players[selfID];
+  if (isMazeSkillDisabled(state, selfID)) return null;
   if (!player || !canPiscesEvade(player)) return null;
   let s = markSkillUsed(state, selfID, PISCES_SKILL_ID);
   s = movePlayerToLayer(s, selfID, (player.currentLayer - 1) as Layer);
@@ -370,3 +372,4 @@ export function applySagittariusHeartLock(
 // === 格林射线 · 移转（纯函数） ===
 // 弃 1 梦境穿梭剂 + 1 SHOOT → 移到任意层 + 执行 SHOOT 效果
 export const GREEN_RAY_SKILL_ID = 'thief_green_ray.skill_0';
+export const GREEN_RAY_BELIEF_SKILL_ID = 'thief_green_ray.skill_1';

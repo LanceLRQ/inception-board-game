@@ -3,7 +3,7 @@
 // 存两项：
 //   meta  人数、回合数、保存时间与版本号，不含任何对局状态；界面线程只读这一项来决定要不要提示「继续上一局」；
 //   state 引擎的完整状态（含随机种子与牌库顺序），只在本机 Worker 里读写，不交给界面线程。
-// 两项在同一个事务里写入。版本号对不上、形状不对或读取出错时一律丢弃存档，调用方开新局。
+// 两项在同一个事务里写入。旧引擎快照交给 Worker 迁移，存档格式不符、引擎版本超前或数据损坏时丢弃。
 
 import { logger } from './logger';
 import { openKeyValueStore, type KeyValueStore } from './idbStore';
@@ -58,7 +58,7 @@ export interface LocalMatchSaves {
 }
 
 export interface LocalMatchSavesOptions {
-  /** 当前引擎状态结构的版本；与存档里的不一致就丢弃 */
+  /** 当前可读取的最高引擎状态版本；旧版由运行器迁移 */
   engineSchema: number;
   now?: () => number;
 }
@@ -106,7 +106,8 @@ export function createLocalMatchSaves(
       if (
         !isMeta(meta) ||
         meta.format !== SAVE_FORMAT_VERSION ||
-        meta.engineSchema !== options.engineSchema
+        meta.engineSchema < 0 ||
+        meta.engineSchema > options.engineSchema
       ) {
         logger.warn('storage', 'local save discarded: version mismatch or malformed', {
           format: (meta as Partial<LocalSaveMeta> | null)?.format,

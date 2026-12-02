@@ -6,11 +6,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, ChevronDown, DoorOpen, KeyRound, Plus, RotateCcw } from 'lucide-react';
-import {
-  MATCH_MAX_PLAYERS,
-  MATCH_MIN_PLAYERS,
-  RECOVERY_CODE_FORMATTED_LENGTH,
-} from '@icgame/shared';
+import { RECOVERY_CODE_FORMATTED_LENGTH } from '@icgame/shared';
+import { MatchRuleOptions } from '@/components/MatchRuleOptions';
+import { DEFAULT_MATCH_RULES, PLAYER_COUNT_OPTIONS } from '@/lib/matchRules';
+import { useFingerprintConsent } from '@/lib/privacyConsent';
 import { ApiRequestError } from '../../lib/api';
 import { isMockMode, roomApi } from '../../lib/roomApi';
 import { identityApi, isOfflineIdentity } from '../../lib/identityApi';
@@ -34,6 +33,7 @@ import {
 } from '../../lib/recoveryCode';
 import { Button } from '@/components/ui/button';
 import { QuickMatch } from './QuickMatch';
+import { FingerprintConsentNotice } from './FingerprintConsentNotice';
 
 const INVITE_RECOVERY_KEY = 'icgame-invite-recovery';
 
@@ -75,12 +75,6 @@ function writeInviteRecovery(pending: PendingRecoveryCode | null) {
   }
 }
 
-/** 建房可选的人数：与服务端、引擎共用的人数范围 */
-const PLAYER_COUNT_OPTIONS = Array.from(
-  { length: MATCH_MAX_PLAYERS - MATCH_MIN_PLAYERS + 1 },
-  (_, i) => MATCH_MIN_PLAYERS + i,
-);
-
 export default function Lobby() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -105,11 +99,15 @@ export default function Lobby() {
   const [inputNickname, setInputNickname] = useState('');
   // 创建房间参数
   const [maxPlayers, setMaxPlayers] = useState(6);
+  const [rules, setRules] = useState(DEFAULT_MATCH_RULES);
+  const consent = useFingerprintConsent();
   const token = useIdentityStore((state) => state.token);
   const onlineLobby = isAuthenticated && !!token && !isOfflineIdentity(token) && !isMockMode();
   useEffect(() => {
-    if (isInitialized && onlineLobby && token) void identityApi.registerFingerprint(token);
-  }, [isInitialized, onlineLobby, token]);
+    if (isInitialized && onlineLobby && token && consent === 'accepted') {
+      void identityApi.registerFingerprint(token);
+    }
+  }, [isInitialized, onlineLobby, token, consent]);
   const [isPublic, setIsPublic] = useState(false);
   const [publicSize, setPublicSize] = useState<number | null>(null);
   const [matchmakingWaiting, setMatchmakingWaiting] = useState(false);
@@ -206,6 +204,7 @@ export default function Lobby() {
         { playerId: playerId ?? '', nickname, avatarSeed },
         {
           maxPlayers: size,
+          ...rules,
           ...(onlineLobby && isPublic && { isPublic: true }),
           seriesLength:
             seriesMode === 'unlimited'
@@ -338,8 +337,8 @@ export default function Lobby() {
       }}
     />
   );
-  const fingerprintNotice = !isMockMode() && (
-    <p className="text-xs text-dim">{t('lobby.fingerprintNotice')}</p>
+  const fingerprintNotice = !hasInvite && !isMockMode() && consent === null && (
+    <FingerprintConsentNotice />
   );
 
   if (invitedCode && isAuthenticated) {
@@ -558,7 +557,7 @@ export default function Lobby() {
               )}
             </form>
           </section>
-          {onlineLobby && playerId && !resumable && (
+          {onlineLobby && playerId && !resumable ? (
             <QuickMatch
               key={playerId}
               playerId={playerId}
@@ -566,6 +565,8 @@ export default function Lobby() {
               roomBusy={roomBusy}
               onWaitingChange={setMatchmakingWaiting}
             />
+          ) : (
+            onlineLobby && fingerprintNotice
           )}
         </div>
         <section className="rounded-lg border border-line bg-panel p-4">
@@ -632,6 +633,7 @@ export default function Lobby() {
                   className="mb-3 min-h-11 w-full rounded-md border border-line-strong bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring"
                 />
               )}
+              <MatchRuleOptions value={rules} onChange={setRules} />
               {onlineLobby && (
                 <label className="mb-2 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-dim">
                   <input

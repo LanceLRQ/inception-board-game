@@ -1,11 +1,17 @@
-// 牌桌：梦境层卡片 + 牌堆一行，所有主题的中央舞台共用；主题只决定外框、标题与装饰
+// 桌面与移动共用的牌桌，展示梦境层、牌堆与最近的对局动态。
 
 import { useTranslation } from 'react-i18next';
-import type { CenterStageProps } from '../types';
+import type { BoardModel } from '../../model/boardModel';
 import { PileRow } from '../../shared/PileRow';
 import { LayerCards } from './LayerCards';
 
-export function TableBoard({ board, onFocusLayer, onOpenCard }: CenterStageProps) {
+interface TableBoardProps {
+  readonly board: BoardModel;
+  readonly onFocusLayer: (layer: number) => void;
+  readonly onOpenCard: (cardId: string) => void;
+}
+
+export function TableBoard({ board, onFocusLayer, onOpenCard }: TableBoardProps) {
   const { t } = useTranslation();
   return (
     <div className="tabletop-board-body">

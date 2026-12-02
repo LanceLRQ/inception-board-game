@@ -1,6 +1,7 @@
 // 回合流程：抽牌、行动、弃牌三个阶段的推进，以及出牌阶段的复活。
 // 回合的开始与结束钩子见 ../turnHooks.ts。
 
+import { isMazeTargetImmune } from '../engine/maze.js';
 import type { CardID } from '@icgame/shared';
 import { isStringArray } from '../engine/argShape.js';
 import { INVALID_MOVE } from '../engine/invalidMove.js';
@@ -92,7 +93,7 @@ export const turnFlowMoves = {
         const target = s.players[targetPlayerID];
         if (bonder && target) {
           const targetInLost = target.currentLayer === 0 || !target.isAlive;
-          if (!targetInLost && bonder.hand.length > 0) {
+          if (!targetInLost && !isMazeTargetImmune(G, targetPlayerID) && bonder.hand.length > 0) {
             s = {
               ...s,
               players: {

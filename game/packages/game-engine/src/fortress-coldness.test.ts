@@ -288,7 +288,10 @@ describe('结算：与普通 SHOOT 走同一套，梦主是射手', () => {
     const m = afterMasterMove(base);
     const handBefore = m.G.players.pM!.hand.length;
     const after = step(m, 'pM', 'useFortressColdness', ['p1'], 2);
-    expect(after.G.players.pM!.hand).toHaveLength(handBefore + 2);
+    expect(after.G.players.p1!.isAlive).toBe(false);
+    const paid = step(after, 'p1', 'respondKillHandover', [[KICK, KICK]]);
+    expect(paid.G.players.pM!.hand).toHaveLength(handBefore + 2);
+    expect(paid.G.players.p1!.hand).toEqual([SHOOT]);
   });
 
   it('没有实体牌：手牌、弃牌堆、出牌记录都不变', () => {

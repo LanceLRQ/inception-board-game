@@ -51,11 +51,41 @@ const RIGHTS_RULES: readonly RightsRule[] = [
     actors: (G) => (G.pendingGraft ? [G.pendingGraft.playerID] : null),
   },
   {
-    // 挑牌轮转仍由发动者代选，数据模型不变
     field: 'pendingGravity',
     blocking: true,
     moves: ['resolveGravityPick'],
-    actors: (G) => (G.pendingGravity ? [G.pendingGravity.bonderPlayerID] : null),
+    actors: ({ pendingGravity: pg }) =>
+      pg ? [pg.pickOrder[pg.pickCursor % pg.pickOrder.length]!] : null,
+  },
+  {
+    field: 'pendingNightmareUnlock',
+    blocking: true,
+    moves: ['respondNightmareUnlock'],
+    actors: (G) => (G.pendingNightmareUnlock ? [G.pendingNightmareUnlock.playerID] : null),
+  },
+  {
+    field: 'pendingNightmareParams',
+    blocking: true,
+    moves: ['resolveNightmareParams'],
+    actors: (G) => (G.pendingNightmareParams ? [G.dreamMasterID] : null),
+  },
+  {
+    field: 'pendingKillHandover',
+    blocking: true,
+    moves: ['respondKillHandover'],
+    actors: (G) => (G.pendingKillHandover ? [G.pendingKillHandover.victimID] : null),
+  },
+  {
+    field: 'pendingShootSkillChoice',
+    blocking: true,
+    moves: ['respondShootSkillChoice'],
+    actors: (G) => (G.pendingShootSkillChoice ? [G.pendingShootSkillChoice.shooterID] : null),
+  },
+  {
+    field: 'pendingChessTranspose',
+    blocking: true,
+    moves: ['respondChessTranspose'],
+    actors: (G) => (G.pendingChessTranspose ? [G.dreamMasterID] : null),
   },
   {
     field: 'pendingShootMove',
@@ -199,6 +229,8 @@ export const BLOCKING_FIELDS: readonly (keyof SetupState)[] = [
 export function listAwaiting(G: SetupState): Awaiting[] {
   const result: Awaiting[] = [];
   for (const rule of RIGHTS_RULES) {
+    // docs/manual/03-game-flow.md 死亡：受害者交牌结束才处理这次击杀引发的技能。
+    if (G.pendingKillHandover && rule.field !== 'pendingKillHandover') continue;
     const actors = rule.actors(G);
     if (actors === null) continue;
     result.push({ field: rule.field, actors, moves: rule.moves, blocking: rule.blocking });

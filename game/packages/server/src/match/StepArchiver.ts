@@ -108,7 +108,7 @@ export class StepArchiver {
     this.kick(matchID, q, false);
   }
 
-  /** 匹配终局随步骤一起重试；写完结果后才移出活跃集合。 */
+  /** 终局归档随步骤一起重试；写完结果后才移出活跃集合。 */
   enqueueFinish(
     matchID: string,
     state: MatchState<SetupState>,

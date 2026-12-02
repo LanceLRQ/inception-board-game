@@ -3,6 +3,8 @@ import { CardArt } from '../CardArt';
 import { getCardImageUrl } from '../../lib/cardImages';
 // TargetLayerPickerDialog · 选目标层对话框
 
+import type { MatchView } from '@icgame/game-engine';
+import { LayerVaultInfo } from '../MatchRuntime/shared/LayerVaultInfo';
 import { Layers } from 'lucide-react';
 import {
   Dialog,
@@ -24,6 +26,7 @@ export interface TargetLayerPickerDialogProps {
   cardNameOf?: (cardId: string) => string;
   /** 可选：显式合法层（覆盖默认推导） */
   validLayers?: number[] | null;
+  view?: Pick<MatchView, 'layers' | 'knownVaults' | 'vaults'> | null;
   onPick: (layer: number) => void | Promise<void>;
   onCancel: () => void;
 }
@@ -33,6 +36,7 @@ export function TargetLayerPickerDialog({
   viewerLayer,
   cardNameOf,
   validLayers,
+  view,
   onPick,
   onCancel,
 }: TargetLayerPickerDialogProps) {
@@ -92,6 +96,9 @@ export function TargetLayerPickerDialog({
               <CardArt src={getCardImageUrl(`dream_${opt.layer}`)} trimBorder={false} />
               <span>
                 <strong>第 {opt.layer} 层</strong>
+                {pending?.card === 'action_dream_peek' && view && (
+                  <LayerVaultInfo view={view} layer={opt.layer} peek />
+                )}
               </span>
             </button>
           ))}

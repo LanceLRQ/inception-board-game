@@ -3,9 +3,17 @@
 // 对照：docs/manual/03-game-flow.md 回合流程、docs/manual/05-dream-thieves.md 巨蟹、
 //       docs/manual/06-dream-master.md 盛夏 / 冥王星 / 黑洞
 
-import { BASE_DRAW_COUNT, HAND_LIMIT } from '../config.js';
+import { BASE_DRAW_COUNT, DRAW_TIMEOUT_MS, DRAW_SKILL_TIMEOUT_MS, HAND_LIMIT } from '../config.js';
 import type { SetupState } from '../setup.js';
+import { denyAction } from './actionRights.js';
+import { isMazeSkillDisabled } from './maze.js';
 import {
+  BLACK_HOLE_LEVY_SKILL_ID,
+  BLACK_SWAN_SKILL_ID,
+  ariesExtraDrawLimit,
+  blackHoleLevyGivers,
+  canUseSkill,
+  isBlackSwanRecipient,
   getCancerAuraBonus,
   getMidsummerExtraDraws,
   getMidsummerWorldThiefBonus,
@@ -45,6 +53,45 @@ export function getDiscardRequired(state: SetupState, playerID: string): number 
   if (isForcedFullDiscard(state, playerID)) return player.hand.length;
   const limit = getHandLimit(state, playerID);
   return limit === null ? 0 : Math.max(0, player.hand.length - limit);
+}
+
+/** 这个座位此刻能否主动改变抽牌方式或张数。抽牌加成等被动技能没有选择。 */
+export function hasAvailableDrawSkill(state: SetupState, playerID: string): boolean {
+  const player = state.players[playerID];
+  if (
+    state.phase !== 'playing' ||
+    state.turnPhase !== 'draw' ||
+    state.winner !== null ||
+    !player?.isAlive ||
+    isMazeSkillDisabled(state, playerID) ||
+    denyAction(state, playerID, 'doDraw') !== null
+  )
+    return false;
+  switch (player.characterId) {
+    case 'thief_joker':
+      return true;
+    case 'thief_aries':
+      return ariesExtraDrawLimit(state, playerID) > 0;
+    case 'thief_black_swan':
+      return (
+        player.hand.length > 0 &&
+        canUseSkill(player, BLACK_SWAN_SKILL_ID, 'ownTurnOncePerTurn') &&
+        state.playerOrder.some((other) => isBlackSwanRecipient(state, playerID, other))
+      );
+    case 'thief_black_hole':
+      return (
+        canUseSkill(player, BLACK_HOLE_LEVY_SKILL_ID, 'ownTurnOncePerTurn') &&
+        blackHoleLevyGivers(state, playerID).length > 0
+      );
+    default:
+      return false;
+  }
+}
+
+export function getDrawTimeoutMs(state: SetupState): number {
+  return hasAvailableDrawSkill(state, state.currentPlayerID)
+    ? DRAW_SKILL_TIMEOUT_MS
+    : DRAW_TIMEOUT_MS;
 }
 
 /**

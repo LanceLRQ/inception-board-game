@@ -1,0 +1,23 @@
+// 对照原版行动牌说明 docs/manual/04-action-cards.md:25–243，完整牌文另在详情中展示。
+export const CARD_SUMMARIES: Readonly<Record<string, string>> = {
+  action_shoot: '同层目标掷骰，1 点死亡，2–4 点由你将其移至相邻层。',
+  action_shoot_assassin: '可射击任意层的目标，1–2 点死亡，3–5 点由你将其移至相邻层。',
+  action_shoot_drill: '同层目标掷出 1–2 点死亡，3–5 点展示手牌、弃光解封并移至相邻层。',
+  action_shoot_burst: '同层目标掷出 1–2 点死亡，3–5 点展示手牌、弃光 SHOOT 类牌并移至相邻层。',
+  action_shoot_dream_transit: '选择按普通 SHOOT 射击，或按梦境穿梭剂移至相邻层。',
+  action_unlock: '盗梦者可解开本层一道心锁，任何玩家都可用此牌抵消一次解锁。',
+  action_dream_transit: '将自己移至相邻的一层梦境。',
+  action_dream_peek: '盗梦者可私看一个未开的金库，梦主可私看一名盗梦者持有的全部贿赂牌。',
+  action_telekinesis: '将另一名玩家拉到你所在的梦境层。',
+  action_creation: '从牌库顶抽两张牌加入手牌。',
+  action_shift: '与另一名盗梦者交换角色牌，回合结束时换回。',
+  action_death_decree_3: '使用 SHOOT 时展示此牌，目标掷出 3 点即死亡。',
+  action_death_decree_4: '使用 SHOOT 时展示此牌，目标掷出 4 点即死亡。',
+  action_death_decree_5: '使用 SHOOT 时展示此牌，目标掷出 5 点即死亡。',
+  action_resonance: '拿走另一名玩家的全部手牌，弃牌阶段前将你的全部手牌交给仍存活的对方。',
+  action_time_storm: '从手中打出或弃掉时，弃掉牌库顶十张牌，再将此牌移出游戏。',
+  action_kick: '与另一名玩家交换所在的梦境层。',
+  action_nightmare_unlock: '翻开一层的梦魇牌，选择发动或弃掉它。',
+  action_gravity: '公开一至两名其他玩家的全部手牌，从你开始轮流挑一张，直到分完。',
+  action_graft: '抽三张牌，再从全部手牌中选两张按你选的顺序放回牌库顶。',
+};

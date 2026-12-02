@@ -34,7 +34,6 @@ import {
   BLACK_HOLE_ABSORB,
   CHEMIST_INJECT,
   CHEMIST_REFINE,
-  CHESS_TRANSPOSE,
   DARWIN_EVOLUTION,
   FORGER_EXCHANGE,
   GAIA_SHIFT,
@@ -463,14 +462,6 @@ const ROWS: Row[] = [
     build: () => {
       const s = asMaster('dm_venus_mirror', cards('action_kick', 'action_unlock'));
       return { state: s.state, seat: s.me, args: [cards('action_kick')] };
-    },
-  },
-  {
-    name: '棋局·易位',
-    skill: CHESS_TRANSPOSE,
-    build: () => {
-      const s = asMaster('dm_chess', cards('action_kick'));
-      return { state: s.state, seat: s.me, args: [0, 1] };
     },
   },
   {

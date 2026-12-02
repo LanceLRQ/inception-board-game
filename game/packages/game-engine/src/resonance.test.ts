@@ -71,6 +71,7 @@ function makeState(overrides: Partial<SetupState> = {}): SetupState {
         heartLockValue: 3,
       },
     },
+    peekedVaultsByPlayer: {},
     vaults: [],
     bribePool: [],
     deck: { cards: [] as CardID[], discardPile: [] as CardID[] },

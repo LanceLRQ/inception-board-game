@@ -3,6 +3,7 @@
 // - 若 VITE_USE_MOCK_API=1 或真实请求失败（网络/5xx/未部署），退化为 LocalStorage 本地实现
 // - 1 人类 + N AI 好友房模式下，Mock 路径即可覆盖完整流程
 
+import type { MatchRuleSelection } from '@/lib/matchRules';
 import { api, ApiRequestError } from './api';
 import { logger } from './logger';
 
@@ -15,7 +16,7 @@ export interface RoomPlayer {
   joinedAt: number;
 }
 
-export interface RoomState {
+export interface RoomState extends Partial<MatchRuleSelection> {
   id: string;
   code: string;
   ownerPlayerId: string;
@@ -52,7 +53,7 @@ interface PublicRoomPage {
   nextCursor: string | null;
 }
 
-export interface CreateRoomOptions {
+export interface CreateRoomOptions extends Partial<MatchRuleSelection> {
   maxPlayers?: number;
   ruleVariant?: string;
   seriesLength?: number;
@@ -102,6 +103,8 @@ const mockRoomApi = {
       ownerPlayerId: owner.playerId,
       maxPlayers: opts.maxPlayers ?? 6,
       ruleVariant: opts.ruleVariant ?? 'classic',
+      exCardsEnabled: opts.exCardsEnabled ?? false,
+      expansionEnabled: opts.expansionEnabled ?? false,
       status: 'waiting',
       players: [
         {

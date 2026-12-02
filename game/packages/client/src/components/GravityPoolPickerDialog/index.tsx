@@ -1,5 +1,5 @@
 // 万有引力 · 池挑选 Dialog
-// 当人类玩家是 bonder 时显示；轮流挑选池中卡牌
+// docs/manual/04-action-cards.md:222-232，轮到本人的座位时显示。
 
 import { Orbit } from 'lucide-react';
 import {

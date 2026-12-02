@@ -167,6 +167,14 @@ describe('自动行动 · 雅典娜·急智', () => {
     expect(next.G.deck.discardPile).toContain(KICK);
   });
 
+  it('策略雅典娜从弃牌堆选高价值牌，结算后拿到手中', () => {
+    const { s, athena } = witState();
+    s.G.deck.discardPile = [GRAFT, SHOOT, UNLOCK];
+    const action = nextAutoAction(s, { humanPlayerIDs: [], policySeatIDs: [athena] })!;
+    expect(action).toMatchObject({ playerID: athena, move: 'respondAthenaWit', args: [UNLOCK] });
+    expect(must(s, action).G.players[athena]!.hand).toContain(UNLOCK);
+  });
+
   it('雅典娜是真人：等她选，返回 null；出牌者是真人、雅典娜是 Bot 时 Bot 代答', () => {
     const { s, owner, athena } = witState();
     expect(nextAutoAction(s, { humanPlayerIDs: [athena] })).toBeNull();
@@ -276,4 +284,111 @@ describe('自动行动 · 掷骰闸门', () => {
     expect(cursor.G.pendingDiceRoll ?? null).toBeNull();
     expect(cursor.G.lastDiceRoll?.purpose).toBe('spaceFall');
   });
+});
+
+describe('新应答的座位与自动策略', () => {
+  it('万有引力按出牌座位跨过末位轮选，回合主人不能替另一真人挑牌', () => {
+    const base = thiefTurn('gravity-human-seats');
+    const order = base.G.playerOrder;
+    const actor = order[order.length - 2]!;
+    const last = order.at(-1)!;
+    const first = order[0]!;
+    const chess = patchPlayers(base, { [base.G.dreamMasterID]: { characterId: 'dm_chess' } });
+    let s = patchPlayers(chess, {
+      [actor]: { hand: ['action_gravity'] },
+      [last]: { hand: [KICK, UNLOCK] },
+      [first]: { hand: [SHOOT] },
+    });
+    s = {
+      ...s,
+      ctx: { ...s.ctx, currentPlayer: actor, playOrderPos: order.indexOf(actor) },
+      G: { ...s.G, currentPlayerID: actor, turnPhase: 'action' },
+    };
+    s = must(s, { playerID: actor, move: 'playGravity', args: ['action_gravity', [first, last]] });
+    expect(s.G.pendingGravity?.pickOrder).toEqual([actor, last, first]);
+    const seats = { humanPlayerIDs: [actor, first] };
+    expect(nextAutoAction(s, seats)).toBeNull();
+    s = must(s, { playerID: actor, move: 'resolveGravityPick', args: [KICK] });
+    expect(
+      applyMove(game, s, { playerID: actor, move: 'resolveGravityPick', args: [UNLOCK] }).ok,
+    ).toBe(false);
+    const bot = nextAutoAction(s, seats)!;
+    expect(bot).toMatchObject({ playerID: last, args: [UNLOCK] });
+    s = must(s, bot);
+    expect(nextAutoAction(s, seats)).toBeNull();
+    s = must(s, { playerID: first, move: 'resolveGravityPick', args: [SHOOT] });
+    expect(s.G.pendingGravity).toBeNull();
+  });
+
+  it('交牌 Bot 保留解封并可交两张同名牌，真人的选择不会被代答', () => {
+    const base = thiefTurn('handover-cost');
+    const [victimID, killerID] = base.G.playerOrder;
+    const s = patchPlayers(base, { [victimID!]: { hand: [UNLOCK, KICK, KICK] } });
+    s.G = { ...s.G, pendingKillHandover: { victimID: victimID!, killerID: killerID!, count: 2 } };
+    expect(nextAutoAction(s, { humanPlayerIDs: [victimID!] })).toBeNull();
+    const action = nextAutoAction(s, NO_HUMAN)!;
+    expect(action).toMatchObject({ playerID: victimID, args: [[KICK, KICK]] });
+    expect(must(s, action).G.players[victimID!]!.hand).toEqual([UNLOCK]);
+  });
+
+  it('棋局 Bot 只在将开秘密库时换入金币库', () => {
+    const s = thiefTurn('transpose-policy');
+    const [secret, coin] = ['secret', 'coin'].map(
+      (kind) => s.G.vaults.find((v) => v.contentType === kind)!,
+    );
+    s.G = {
+      ...s.G,
+      pendingChessTranspose: {
+        layer: secret!.layer,
+        openerID: s.ctx.currentPlayer,
+        fromUnlock: true,
+      },
+    };
+    expect(nextAutoAction(s, { humanPlayerIDs: [s.G.dreamMasterID] })).toBeNull();
+    expect(nextAutoAction(s, NO_HUMAN)).toMatchObject({
+      playerID: s.G.dreamMasterID,
+      move: 'respondChessTranspose',
+      args: [secret!.layer, coin!.layer],
+    });
+    s.G.pendingChessTranspose = { ...s.G.pendingChessTranspose!, layer: coin!.layer };
+    expect(nextAutoAction(s, NO_HUMAN)?.args).toEqual([]);
+  });
+});
+
+it.each([
+  ['soulSculptor', 1, 1, false],
+  ['soulSculptor', 4, 1, true],
+  ['soulSculptor', 4, 5, false],
+  ['taurus', 3, 2, true],
+] as const)('射手 %s 目标骰 %i、手牌 %i，Bot 发动=%s', (kind, roll, count, activate) => {
+  const base = thiefTurn('shoot-choice-policy');
+  const shooterID = base.ctx.currentPlayer;
+  const targetPlayerID = base.G.playerOrder.find((id) => id !== shooterID)!;
+  const s = patchPlayers(
+    base,
+    { [targetPlayerID]: { hand: Array<string>(count).fill(KICK) } },
+    {
+      pendingShootSkillChoice: {
+        kind,
+        shooterID,
+        targetPlayerID,
+        roll,
+        resume: {
+          purpose: 'shoot',
+          shooterID,
+          targetPlayerID,
+          deathFaces: [1],
+          cardId: SHOOT,
+          opts: {
+            sameLayerRequired: true,
+            moveFaces: [2, 3, 4],
+            deathFaces: [1],
+            extraOnMove: null,
+          },
+        },
+      },
+    },
+  );
+  expect(nextAutoAction(s, { humanPlayerIDs: [shooterID] })).toBeNull();
+  expect(nextAutoAction(s, NO_HUMAN)).toMatchObject({ playerID: shooterID, args: [activate] });
 });

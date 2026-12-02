@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FINGERPRINT_CONSENT_KEY } from './privacyConsent';
 
 const get = vi.fn();
 const post = vi.fn();
@@ -100,7 +101,33 @@ describe('identityApi', () => {
     expect(isOfflineIdentity()).toBe(false);
   });
 
+  it.each([null, 'declined', 'invalid'])('选择为 %s 时不启动指纹库或上报', async (decision) => {
+    const { identityApi } = await import('./identityApi');
+    localStorage.setItem('icgame-token', realInit.token);
+    if (decision) localStorage.setItem(FINGERPRINT_CONSENT_KEY, decision);
+
+    await identityApi.registerFingerprint(realInit.token);
+    expect(loadFingerprint).not.toHaveBeenCalled();
+    expect(getFingerprint).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('指纹采集过程中撤回时，丢弃结果并停止上报', async () => {
+    const { identityApi } = await import('./identityApi');
+    localStorage.setItem('icgame-token', realInit.token);
+    localStorage.setItem(FINGERPRINT_CONSENT_KEY, 'accepted');
+    getFingerprint.mockImplementation(async () => {
+      localStorage.setItem(FINGERPRINT_CONSENT_KEY, 'declined');
+      return { visitorId: 'd'.repeat(32) };
+    });
+
+    await identityApi.registerFingerprint(realInit.token);
+    expect(getFingerprint).toHaveBeenCalledOnce();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('同一登录只上报一次 visitorId，并关闭第三方遥测', async () => {
+    localStorage.setItem(FINGERPRINT_CONSENT_KEY, 'accepted');
     const { identityApi } = await import('./identityApi');
     localStorage.setItem('icgame-token', realInit.token);
     const visitorId = 'a'.repeat(32);
@@ -119,6 +146,7 @@ describe('identityApi', () => {
   });
 
   it('模拟身份跳过采集，浏览器阻断采集不影响身份并允许下次重试', async () => {
+    localStorage.setItem(FINGERPRINT_CONSENT_KEY, 'accepted');
     const { identityApi } = await import('./identityApi');
     localStorage.setItem('icgame-token', 'mock-identity');
     await identityApi.registerFingerprint('mock-identity');
@@ -135,6 +163,7 @@ describe('identityApi', () => {
   });
 
   it('采集途中切换身份时，旧登录的上报不会发给新登录', async () => {
+    localStorage.setItem(FINGERPRINT_CONSENT_KEY, 'accepted');
     const { identityApi } = await import('./identityApi');
     localStorage.setItem('icgame-token', realInit.token);
     const visitorId = 'c'.repeat(32);

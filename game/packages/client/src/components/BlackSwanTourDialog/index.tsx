@@ -18,6 +18,7 @@ import {
 
 export interface BlackSwanTourDialogProps {
   readonly open: boolean;
+  readonly deadlineSeconds: number | null;
   readonly hand: readonly string[];
   readonly recipients: readonly { readonly id: string; readonly name: string }[];
   /** 当前选中的接收者 */
@@ -34,6 +35,7 @@ export interface BlackSwanTourDialogProps {
 
 export function BlackSwanTourDialog({
   open,
+  deadlineSeconds,
   hand,
   recipients,
   active,
@@ -66,6 +68,11 @@ export function BlackSwanTourDialog({
           </span>
         </DialogTitle>
         <DialogDescription>{t('tour.desc')}</DialogDescription>
+        {deadlineSeconds !== null && (
+          <span role="timer" className="text-xs tabular-nums text-muted-foreground">
+            {t('match.deadline', { seconds: deadlineSeconds })}
+          </span>
+        )}
       </DialogHeader>
       <DialogBody>
         {recipients.length === 0 ? (

@@ -59,6 +59,7 @@ function makeState(overrides: Partial<SetupState> = {}): SetupState {
         heartLockValue: 3,
       },
     },
+    peekedVaultsByPlayer: {},
     vaults: [],
     bribePool: [],
     deck: { cards: [] as CardID[], discardPile: [] as CardID[] },
@@ -165,7 +166,8 @@ describe('万有引力 playGravity + resolveGravityPick', () => {
   it('pool 挑完 → pendingGravity 置 null', () => {
     let s = playGrav(makeState(), ['1']);
     s = pick(s, 'c-a'); // bonder picks
-    s = pick(s, 'c-b'); // cursor=1 → picker=target '1'（代理调用仍由 bonder 驱动）
+    expect(pick(s, 'c-b', '0')).toBe('INVALID_MOVE');
+    s = pick(s, 'c-b', '1');
     expect(s.pendingGravity).toBeNull();
     // cursor 1 对应 pickOrder[1]='1'，该张入 player 1 的手
     expect(s.players['1']!.hand).toEqual(['c-b']);

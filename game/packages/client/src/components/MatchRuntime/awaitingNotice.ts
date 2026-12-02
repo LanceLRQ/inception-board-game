@@ -5,10 +5,13 @@
 // 所以轮到梦主时标 hasOwnUi，等待提示不再叠一条「暂时无法操作」。
 
 import type { MatchView } from '@icgame/game-engine';
+import { gravityCurrentPicker } from './controllerDerive';
 
 export interface AwaitingNotice {
   /** 是否轮到本人应答 */
   mine: boolean;
+  /** 公开行动者可点名；射手决定是否用技能时保持具体技能私密。 */
+  waitingFor?: { action: 'gravity' | 'shooter'; name: string };
   /** 等的是梦主（土星·律令的应答窗口）：别人看到的提示写明在等梦主 */
   master?: true;
   /** 轮到本人时，操作界面是自己的弹窗（不经应答窗口 / 响应条），等待提示不必再显示 */
@@ -34,6 +37,13 @@ function awaitedSeat(view: MatchView, mySeat: string | null): Awaited | undefine
     return { seat, hasOwnUi: true };
   }
   // 阻塞类先判断，白羊选择不挡住回合主人，放最后
+  if (view.pendingKillHandover) return { seat: view.pendingKillHandover.victimID };
+  if (view.pendingShootSkillChoice) return { seat: view.pendingShootSkillChoice.shooterID };
+  if (view.pendingNightmareUnlock) return { seat: view.pendingNightmareUnlock.playerID };
+  if (view.pendingNightmareParams) return { seat: view.dreamMasterID, master: true };
+  if (view.pendingChessTranspose) return { seat: view.dreamMasterID, master: true, hasOwnUi: true };
+  if (view.pendingGravity)
+    return { seat: gravityCurrentPicker(view.pendingGravity), hasOwnUi: true };
   if (view.pendingShootResponse) return { seat: view.pendingShootResponse.targetPlayerID };
   if (view.pendingLibra) {
     // 目标先分牌，分牌后由发动者选一份
@@ -66,6 +76,15 @@ export function awaitingNotice(view: MatchView, seat: string | null): AwaitingNo
   const awaited = awaitedSeat(view, seat);
   if (awaited === undefined) return null;
   const mine = seat !== null && awaited.seat !== null && awaited.seat === seat;
+  if (!mine && awaited.seat !== null && (view.pendingGravity || view.pendingShootSkillChoice)) {
+    return {
+      mine,
+      waitingFor: {
+        action: view.pendingGravity ? 'gravity' : 'shooter',
+        name: view.players[awaited.seat]!.nickname,
+      },
+    };
+  }
   const masterFlag = awaited.master ? ({ master: true } as const) : {};
   return mine && awaited.hasOwnUi ? { mine, hasOwnUi: true } : { mine, ...masterFlag };
 }

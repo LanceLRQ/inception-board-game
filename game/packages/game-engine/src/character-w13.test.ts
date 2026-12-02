@@ -188,8 +188,11 @@ describe('灵雕师 · 雕琢（thief_soul_sculptor）', () => {
     s = setCharacter(s, 'p1', 'thief_soul_sculptor' as CardID);
     s = setHand(s, 'p1', ['action_shoot'] as CardID[]);
     s = setHand(s, 'p2', []);
-    // p2 手牌 0 → 视为 1（命中 deathFaces=[1]）→ kill；rolls 不消费
-    const r = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [6] });
+    // p2 手牌 0 → 视为 1（命中 deathFaces=[1]）→ kill；声明时不再掷骰
+    const pending = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [6] });
+    expectMoveOk(pending);
+    expect(pending.pendingShootSkillChoice?.kind).toBe('soulSculptor');
+    const r = callMove(pending, 'respondShootSkillChoice', [true]);
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(false);
   });
@@ -199,7 +202,10 @@ describe('灵雕师 · 雕琢（thief_soul_sculptor）', () => {
     s = setCharacter(s, 'p1', 'thief_soul_sculptor' as CardID);
     s = setHand(s, 'p1', ['action_shoot'] as CardID[]);
     s = setHand(s, 'p2', ['action_kick', 'action_unlock', 'action_creation'] as CardID[]);
-    const r = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID]);
+    const pending = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID]);
+    expectMoveOk(pending);
+    expect(pending.pendingShootSkillChoice?.kind).toBe('soulSculptor');
+    const r = callMove(pending, 'respondShootSkillChoice', [true]);
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(true);
     expect(r.players.p2!.currentLayer).toBe(2);
@@ -210,7 +216,10 @@ describe('灵雕师 · 雕琢（thief_soul_sculptor）', () => {
     s = setCharacter(s, 'p1', 'thief_soul_sculptor' as CardID);
     s = setHand(s, 'p1', ['action_shoot'] as CardID[]);
     s = setHand(s, 'p2', Array(6).fill('action_kick') as CardID[]);
-    const r = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID]);
+    const pending = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID]);
+    expectMoveOk(pending);
+    expect(pending.pendingShootSkillChoice?.kind).toBe('soulSculptor');
+    const r = callMove(pending, 'respondShootSkillChoice', [true]);
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(true);
     expect(r.players.p2!.currentLayer).toBe(1);
@@ -379,12 +388,17 @@ describe('雅典娜 · 惊叹（thief_athena · 2/2 技能）', () => {
       'action_peek',
     ] as CardID[]);
     s = { ...s, deck: { cards: ['action_shoot'] as CardID[], discardPile: [] } };
+    const hand = ['action_shoot', 'action_unlock', 'action_shoot'] as CardID[];
+    s = setHand(s, 'p2', hand);
     const r = callMove(s, 'playAthenaAwe', [
       ['action_kick', 'action_unlock', 'action_creation', 'action_peek'] as CardID[],
       'p2',
     ]);
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(false);
+    expect(r.players.p2!.hand).toEqual([]);
+    expect(r.players.p1!.hand.slice(-3)).toEqual(hand);
+    expect(r.pendingKillHandover).toBeNull();
   });
 });
 

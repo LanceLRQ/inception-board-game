@@ -525,6 +525,24 @@ describe('LocalMatchSession · 真人白羊的宽限期', () => {
     expect(resumed.waiting).toBeUndefined();
   });
 
+  it('击杀同时触发交牌与真人白羊时，Bot 先交牌，再进入白羊宽限期', () => {
+    const session = makeSession();
+    intoBotTurn(session);
+    const G = session.snapshot().G;
+    const victim = G.playerOrder.find(
+      (seat) => seat !== HUMAN && G.players[seat]!.hand.length >= 2,
+    )!;
+    patchState(session, {
+      pendingKillHandover: { victimID: victim, killerID: HUMAN, count: 2 },
+      pendingAriesChoice: { ariesID: HUMAN, victimLayer: 1, victimID: victim },
+    });
+    expect(session.step()).toMatchObject({
+      ok: true,
+      action: { move: 'respondKillHandover', playerID: victim },
+    });
+    expect(session.step()).toMatchObject({ action: null, waiting: true });
+  });
+
   it('回合主人就是真人时不等；没有白羊选择时不等', () => {
     const session = makeSession();
     runUntilIdle(session);
@@ -744,7 +762,7 @@ describe('LocalMatchSession · Bot 出牌', () => {
     expect(session.step().action).toMatchObject({ playerID: bot, move: 'endActionPhase' });
   });
 
-  it('Bot 出牌引来真人要应答的窗口时停下等真人，真人放弃后继续', () => {
+  it('共享窗口内其他 Bot 独立响应，留下真人自己决定是否放弃', () => {
     const { session } = botActionTurn();
     patchState(session, {
       players: {
@@ -754,21 +772,14 @@ describe('LocalMatchSession · Bot 出牌', () => {
     });
     const played = session.step();
     expect(played.action?.move).toBe('playUnlock');
-    expect(session.snapshot().G.pendingResponseWindow).not.toBeNull();
-    // 逐步走：直到轮到真人应答，自动循环停下（返回 null）
-    let guard = 0;
-    while (session.view().G.pendingResponseWindow !== null && guard++ < 10) {
-      const w = session.view().G.pendingResponseWindow!;
-      const next = w.responders.find((id) => !w.responded.includes(id));
-      const r = session.step();
-      if (next === HUMAN) {
-        expect(r.action).toBeNull();
-        expect(r.continue).toBe(false);
-        expect(session.humanMove('passResponse', []).ok).toBe(true);
-      } else {
-        expect(r.action).toMatchObject({ move: 'passResponse', playerID: next });
-      }
+    const responders = session.view().G.pendingResponseWindow!.responders;
+    expect(responders).toContain(HUMAN);
+    for (const playerID of responders.filter((id) => id !== HUMAN)) {
+      expect(session.step().action).toMatchObject({ move: 'passResponse', playerID });
     }
+    expect(session.step()).toMatchObject({ action: null, continue: false });
+    expect(session.view().G.pendingResponseWindow!.responded).not.toContain(HUMAN);
+    expect(session.humanMove('passResponse', []).ok).toBe(true);
     expect(session.view().G.pendingResponseWindow).toBeNull();
   });
 
@@ -796,6 +807,17 @@ describe('LocalMatchSession · Bot 出牌', () => {
   function answerPending(session: LocalMatchSession): boolean {
     if (rollIfAwaited(session)) return true;
     const G = session.view().G;
+    if (G.pendingKillHandover?.victimID === HUMAN) {
+      return session.humanMove('respondKillHandover', [
+        G.players[HUMAN]!.hand!.slice(0, G.pendingKillHandover.count),
+      ]).ok;
+    }
+    if (G.pendingShootSkillChoice?.shooterID === HUMAN)
+      return session.humanMove('respondShootSkillChoice', [false]).ok;
+    if (G.pendingChessTranspose && G.dreamMasterID === HUMAN)
+      return session.humanMove('respondChessTranspose', []).ok;
+    if (G.pendingAriesChoice?.ariesID === HUMAN)
+      return session.humanMove('playAriesStardustDiscard', []).ok;
     const w = G.pendingResponseWindow;
     if (w && w.responders.includes(HUMAN) && !w.responded.includes(HUMAN)) {
       return session.humanMove('passResponse', []).ok;
@@ -862,7 +884,10 @@ describe('LocalMatchSession · Bot 出牌', () => {
     for (let i = 0; i < MAX_STEPS && session.view().ctx.gameover === undefined; i++) {
       const r = session.step();
       if (!r.ok) rejected++;
-      if (r.waiting && rollIfAwaited(session)) continue;
+      if (r.waiting && answerPending(session)) {
+        humanPassed++;
+        continue;
+      }
       if (r.continue && !(r.waiting && session.view().drawDeadlineAt !== null)) continue;
       if (answerPending(session)) {
         humanPassed++;
@@ -930,6 +955,25 @@ describe('LocalMatchSession · 事件', () => {
 });
 
 describe('真人抽牌时限', () => {
+  it('小丑的抽牌选择保留 30 秒，到期正常抽牌，手动发动技能则取消自动抽牌', () => {
+    const initial = makeSession();
+    runUntilIdle(initial);
+    const restoredState = initial.snapshot();
+    restoredState.G.players[HUMAN]!.characterId = 'thief_joker';
+    let now = 1_000;
+    const options = { playerCount: 5, seed: 'joker-draw', restoredState, now: () => now };
+    const session = new LocalMatchSession(options);
+    const manual = new LocalMatchSession(options);
+    expect(session.view().drawDeadlineAt).toBe(31_000);
+    now = 30_999;
+    expect(session.step().action).toBeNull();
+    expect(manual.humanMove('playJokerGamble', []).ok).toBe(true);
+    expect(manual.view().drawDeadlineAt).toBeNull();
+    now += 1;
+    expect(session.step().action?.move).toBe('doDraw');
+    expect(manual.step().action).toBeNull();
+  });
+
   it('5 秒前保留选择，到期抽牌，主动抽牌后不再重复触发', () => {
     let now = 1000;
     const session = new LocalMatchSession({

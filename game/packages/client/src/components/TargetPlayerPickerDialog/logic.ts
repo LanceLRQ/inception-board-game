@@ -3,7 +3,7 @@
 // 对照：docs/manual/04-action-cards.md SHOOT 变体目标（同层/跨层）
 
 /** 目标被置灰的原因：同层限制 / 盗梦者不能对梦主使用 */
-export type TargetDisabledReason = 'sameLayer' | 'masterTarget';
+export type TargetDisabledReason = 'sameLayer' | 'masterTarget' | 'maze';
 
 export interface TargetPlayerOption {
   id: string;
@@ -21,6 +21,7 @@ export interface TargetPlayerOption {
 }
 
 export interface TargetPickerInputs {
+  mazedPlayerID?: string | null;
   /** effectivePending.card（如 'action_shoot' / 'action_shoot_assassin' 等） */
   cardId: string | null | undefined;
   /** viewer 自身当前层（决定同层判定） */
@@ -139,18 +140,21 @@ export function computeTargetOptions(inputs: TargetPickerInputs): TargetPlayerOp
       sameLayerRequired &&
       crossLayer &&
       shootCrossLayerAllowed({
-        viewerCharacterId: inputs.viewerCharacterId,
+        viewerCharacterId:
+          inputs.viewerPlayerID === inputs.mazedPlayerID ? null : inputs.viewerCharacterId,
         viewerLayer: inputs.viewerLayer,
         viewerHandCount: inputs.viewerHandCount,
         masterCharacterId: inputs.masterCharacterId,
         targetLayer: p.currentLayer,
       });
     const reason: TargetDisabledReason | null =
-      masterForbidden && id === inputs.dreamMasterID
-        ? 'masterTarget'
-        : sameLayerRequired && crossLayer && !crossLayerAllowed
-          ? 'sameLayer'
-          : null;
+      id === inputs.mazedPlayerID
+        ? 'maze'
+        : masterForbidden && id === inputs.dreamMasterID
+          ? 'masterTarget'
+          : sameLayerRequired && crossLayer && !crossLayerAllowed
+            ? 'sameLayer'
+            : null;
     out.push({
       id,
       name: p.nickname ?? id,

@@ -45,11 +45,26 @@ function taurusBaseline(): SetupState {
   return s;
 }
 
+// 本组覆盖发动后的骰面；先经真实声明，再以剩余骰值完成第二道闸门。
+function shootAndActivate(
+  state: SetupState,
+  move: string,
+  args: unknown[],
+  opts: { rolls: number[] },
+) {
+  const first = callMove(state, move, args, opts);
+  expectMoveOk(first);
+  const pending = first.pendingShootSkillChoice;
+  if (!pending) return first;
+  const rolls = pending.kind === 'scorpius' ? opts.rolls : opts.rolls.slice(1);
+  return callMove(first, 'respondShootSkillChoice', [true], { rolls });
+}
+
 describe('天蝎 · 毒针接入 applyShootVariant', () => {
   it('双骰相同：差值 0 → 视为 1 → kill', () => {
     const s = scorpiusBaseline();
     // 第 1 颗 base D6=4，第 2 颗 D6=4，差值 0 → 视为 1（命中 deathFaces=[1]）→ kill
-    const r = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [4, 4] });
+    const r = shootAndActivate(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [4, 4] });
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(false);
     expect(r.players.p1!.skillUsedThisTurn[SCORPIUS_SKILL_ID]).toBe(1);
@@ -58,7 +73,7 @@ describe('天蝎 · 毒针接入 applyShootVariant', () => {
   it('差值落在 moveFaces：移动 target', () => {
     const s = scorpiusBaseline();
     // base=5, second=2 → diff=3 → 命中 moveFaces=[2,3,4,5] → move
-    const r = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [5, 2] });
+    const r = shootAndActivate(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [5, 2] });
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(true);
     expect(r.players.p2!.currentLayer).toBe(2); // 1→2
@@ -72,7 +87,7 @@ describe('天蝎 · 毒针接入 applyShootVariant', () => {
     let s = scorpiusBaseline();
     s = setHand(s, 'p1', ['action_shoot_assassin'] as CardID[]);
     // 跨层（刺客之王不要求同层），p2 在 layer 1
-    const r = callMove(s, 'playShootAssassin', ['p2', 'action_shoot_assassin' as CardID], {
+    const r = shootAndActivate(s, 'playShootAssassin', ['p2', 'action_shoot_assassin' as CardID], {
       rolls: [3, 1],
     });
     expectMoveOk(r);
@@ -85,15 +100,20 @@ describe('天蝎 · 毒针接入 applyShootVariant', () => {
     // 用刺客之王（跨层 SHOOT）避免 move 后同层校验失败
     s = setHand(s, 'p1', ['action_shoot_assassin', 'action_shoot_assassin'] as CardID[]);
     // 第 1 张：base=6, second=1 → diff=5 → 命中 moveFaces=[3,4,5] → move（消耗 1 次双骰）
-    const r1 = callMove(s, 'playShootAssassin', ['p2', 'action_shoot_assassin' as CardID], {
+    const r1 = shootAndActivate(s, 'playShootAssassin', ['p2', 'action_shoot_assassin' as CardID], {
       rolls: [6, 1],
     });
     expectMoveOk(r1);
     expect(r1.players.p1!.skillUsedThisTurn[SCORPIUS_SKILL_ID]).toBe(1);
     // 第 2 张：技能已用 → 走单骰；rolls=[6] → 6=miss
-    const r2 = callMove(r1, 'playShootAssassin', ['p2', 'action_shoot_assassin' as CardID], {
-      rolls: [6],
-    });
+    const r2 = shootAndActivate(
+      r1,
+      'playShootAssassin',
+      ['p2', 'action_shoot_assassin' as CardID],
+      {
+        rolls: [6],
+      },
+    );
     expectMoveOk(r2);
     expect(r2.players.p2!.isAlive).toBe(true);
     // 第二次走单骰：rolls 只消费 1 颗（若双骰则会消费 2 颗导致结果不同）
@@ -105,7 +125,7 @@ describe('金牛 · 号角接入 applyShootVariant', () => {
   it('base 为 kill：不需要触发 self 骰', () => {
     const s = taurusBaseline();
     // baseRoll=1 → 命中 deathFaces=[1] → kill。不应消耗 self 骰
-    const r = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [1] });
+    const r = shootAndActivate(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [1] });
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(false);
   });
@@ -115,7 +135,7 @@ describe('金牛 · 号角接入 applyShootVariant', () => {
     // baseRoll=6 → SHOOT 默认 6=miss；selfRoll=5 > base=6? no
     // 改：base=6（miss），self=... 必须 > 6，不可能。
     // 用 base=3（move），self=5 → 5>3 → 强制 kill
-    const r = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [3, 5] });
+    const r = shootAndActivate(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [3, 5] });
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(false);
   });
@@ -123,7 +143,7 @@ describe('金牛 · 号角接入 applyShootVariant', () => {
   it('base 为 move + self <= base → 保持 move', () => {
     const s = taurusBaseline();
     // base=4 (move), self=2 → 2<4 → 保持 move
-    const r = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [4, 2] });
+    const r = shootAndActivate(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [4, 2] });
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(true);
     expect(r.players.p2!.currentLayer).toBe(2); // moved
@@ -132,7 +152,7 @@ describe('金牛 · 号角接入 applyShootVariant', () => {
   it('base 为 miss + self == base → 保持 miss', () => {
     const s = taurusBaseline();
     // base=6 (miss), self=6 → not > → miss
-    const r = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [6, 6] });
+    const r = shootAndActivate(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [6, 6] });
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(true);
     expect(r.players.p2!.currentLayer).toBe(1); // unchanged
@@ -143,7 +163,9 @@ describe('金牛 · 号角接入 applyShootVariant', () => {
     s = setHand(s, 'p1', ['action_shoot', 'action_shoot'] as CardID[]);
     // 复活 p2 模拟两次 SHOOT 不同目标，简化为同 target；
     // 第一次 base=4 self=5 → kill。需 p2 仍活才能继续，改用第一次 base=4 self=2（move）
-    const r1 = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [4, 2] });
+    const r1 = shootAndActivate(s, 'playShoot', ['p2', 'action_shoot' as CardID], {
+      rolls: [4, 2],
+    });
     expectMoveOk(r1);
     expect(r1.players.p2!.isAlive).toBe(true);
     expect(r1.players.p2!.currentLayer).toBe(2);
@@ -164,7 +186,9 @@ describe('金牛 · 号角接入 applyShootVariant', () => {
       },
     };
     // 第二次 base=4 self=6 → 6>4 → kill
-    const r2 = callMove(s2, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [4, 6] });
+    const r2 = shootAndActivate(s2, 'playShoot', ['p2', 'action_shoot' as CardID], {
+      rolls: [4, 6],
+    });
     expectMoveOk(r2);
     expect(r2.players.p2!.isAlive).toBe(false);
   });
@@ -173,7 +197,9 @@ describe('金牛 · 号角接入 applyShootVariant', () => {
 describe('非天蝎/金牛角色：保持单骰行为', () => {
   it('普通 thief：rolls 只消费 1 颗', () => {
     const s = setHand(scenarioActionPhase(), 'p1', ['action_shoot'] as CardID[]);
-    const r = callMove(s, 'playShoot', ['p2', 'action_shoot' as CardID], { rolls: [1, 999] });
+    const r = shootAndActivate(s, 'playShoot', ['p2', 'action_shoot' as CardID], {
+      rolls: [1, 999],
+    });
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(false);
   });

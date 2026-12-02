@@ -35,8 +35,13 @@ export function DockOps({ controller, skillReady }: DockOpsProps) {
     drawPhase &&
     (drawSkills.length > 0 ||
       controller.entries.some((entry) => entry.kind !== 'skipDraw' && entry.enabled));
+  const drawCountdown = drawPhase && turn.deadlineSeconds != null && (
+    <span role="timer" className="text-xs tabular-nums text-dim">
+      {t('match.deadline', { seconds: turn.deadlineSeconds })}
+    </span>
+  );
   const main = deriveMainAction({
-    isMine: turn.isMine,
+    isMine: turn.isMine && !turn.actionsBlocked,
     winner,
     phase: turn.phase,
     overflow: hand.overflow,
@@ -63,11 +68,7 @@ export function DockOps({ controller, skillReady }: DockOpsProps) {
           自动抽牌
         </label>
       )}
-      {drawPhase && turn.deadlineSeconds !== null && turn.deadlineSeconds !== undefined && (
-        <span className="text-xs text-dim" role="status">
-          {turn.deadlineSeconds} 秒后抽牌
-        </span>
-      )}
+      {drawCountdown}
       <DockEntries
         entries={
           drawPhase
@@ -110,6 +111,7 @@ export function DockOps({ controller, skillReady }: DockOpsProps) {
       >
         <DialogHeader>
           <DialogTitle>{t('dock.skillAria')}</DialogTitle>
+          {drawCountdown}
         </DialogHeader>
         <DialogBody>
           {skillPanel && (

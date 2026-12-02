@@ -131,6 +131,28 @@ test.describe('主题 Theme', () => {
   }
 });
 
+test('站点主题保留，牌桌固定暗色，顶栏可直接切换静音', async ({ page }) => {
+  await preselectTheme(page, 'butterfly');
+  await page.goto('/game/debug');
+  await waitForAppReady(page);
+  const runtime = page.getByTestId('local-runtime');
+  await expect(runtime).toHaveCSS('color-scheme', 'dark');
+  await expect(runtime.getByTestId('match-theme-toggle')).toHaveCount(0);
+  await expect(runtime.getByRole('button', { name: /选择主题|Choose theme/ })).toHaveCount(0);
+  const mute = runtime.getByRole('button', { name: /对局音效静音|Mute match sounds/ });
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  const box = (await mute.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'butterfly');
+});
+
 for (const theme of SWITCHABLE_THEMES) {
   test.describe(`主题 Theme · ${theme.label}的对局界面`, () => {
     test('桌面：使用统一暗色牌桌，四层俱全，整页无滚动条', async ({ page }, testInfo) => {

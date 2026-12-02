@@ -6,6 +6,7 @@ import {
   DialogFooter,
 } from '../../ui/dialog';
 import { useTranslation } from 'react-i18next';
+import { LayerVaultInfo } from '../shared/LayerVaultInfo';
 import { Hourglass } from 'lucide-react';
 import { useUnlockResponse } from '../../UnlockResponse/useUnlockResponse';
 import type { MatchController } from '../controllerTypes';
@@ -52,6 +53,9 @@ export function ResponseWindow({ controller }: ResponseWindowProps) {
           {t('desktop.response.body', { name, layer: state.layer ?? '?' })}
         </DialogDescription>
       </DialogHeader>
+      {state.layer !== null && controller.view && (
+        <LayerVaultInfo view={controller.view} layer={state.layer} />
+      )}
       <DialogFooter>
         <button
           type="button"
@@ -71,8 +75,8 @@ export function ResponseWindow({ controller }: ResponseWindowProps) {
           {t('response.pass')}
         </button>
       </DialogFooter>
-      <p className="mt-2 flex items-center gap-1 font-mono text-[9.5px] tracking-[.06em] text-faint">
-        <Hourglass className="size-2.5 shrink-0" aria-hidden />
+      <p className="mt-2 flex items-center gap-1 font-mono text-xs text-dim">
+        <Hourglass className="size-3 shrink-0" aria-hidden />
         {sub}
       </p>
     </Dialog>

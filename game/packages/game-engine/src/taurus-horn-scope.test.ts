@@ -44,12 +44,16 @@ function taurusScene(hand: CardID[], extra: Partial<SetupState> = {}): SetupStat
 }
 
 function run(G: SetupState, move: string, args: unknown[], rolls: number[]) {
-  const res = applyMoveSettled(
-    game,
-    load(G),
-    { playerID: 'p1', move, args },
-    { random: sequenceRandom(rolls) },
-  );
+  const random = sequenceRandom(rolls);
+  let res = applyMoveSettled(game, load(G), { playerID: 'p1', move, args }, { random });
+  if (res.ok && res.state.G.pendingShootSkillChoice) {
+    res = applyMoveSettled(
+      game,
+      res.state,
+      { playerID: 'p1', move: 'respondShootSkillChoice', args: [true] },
+      { random },
+    );
+  }
   expect(res.ok).toBe(true);
   if (!res.ok) throw new Error(`${move} 被拒绝`);
   expect(checkStateInvariants(res.state.G)).toEqual([]);

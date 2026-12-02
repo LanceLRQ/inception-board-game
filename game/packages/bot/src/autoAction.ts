@@ -6,7 +6,13 @@
 import { InceptionCityGame, viewFor } from '@icgame/game-engine';
 import type { SetupState } from '@icgame/game-engine/setup';
 import { applyMove, type GameDef, type MatchState } from '@icgame/game-engine/runner';
-import { MAX_PLAYS_PER_TURN, planActionPlays, planResponses } from './actionPolicy.js';
+import {
+  MAX_PLAYS_PER_TURN,
+  cheapestCards,
+  planActionPlays,
+  planResponses,
+} from './actionPolicy.js';
+import { vaultDecisionPlan } from './vaultPolicy.js';
 import { legalMovesFor } from './moveTables.js';
 import { defaultArgsFor, pickBotMove } from './botMoves.js';
 
@@ -25,7 +31,7 @@ export interface AutoActionOptions {
   /** 由真人操作的玩家；轮到他们决定时返回 null */
   humanPlayerIDs: readonly string[];
   /**
-   * 按 Bot 策略行动的座位：自己回合的出牌阶段打行动牌，回合外应答解封响应窗口与土星·律令；
+   * 按 Bot 策略行动的座位：自己回合出牌、梦主决策与角色应答；
    * 缺省不列任何座位（行动阶段只结束出牌，应答一律放弃 / 放过）。
    * 只应列真正的 Bot 座位：超时代发、挂机托管的真人座位不要列入。
    */
@@ -58,15 +64,6 @@ function firstAccepted(
   return null;
 }
 
-/**
- * 回合外应答：按应答策略的候选顺序试跑，取第一个被接受的；没有候选或都被拒绝返回 null，
- * 调用方回到放弃 / 放过。
- */
-function pickResponse(state: MatchState<SetupState>, botID: string): AutoAction | null {
-  const view = viewFor(state.G, botID, { gameOver: false });
-  return firstAccepted(state, botID, planResponses(view, botID), '应答');
-}
-
 /** 出牌阶段的 Bot 出牌，受每回合张数上限约束 */
 function pickPlay(
   state: MatchState<SetupState>,
@@ -74,8 +71,8 @@ function pickPlay(
   maxPlays: number,
 ): AutoAction | null {
   const { G } = state;
-  if (G.playedCardsThisTurn.length >= maxPlays) return null;
   const view = viewFor(G, botID, { gameOver: false });
+  if (view.playedCardsThisTurn.length >= maxPlays) return null;
   return firstAccepted(state, botID, planActionPlays(view, botID), '出牌');
 }
 
@@ -87,6 +84,11 @@ export function nextAutoAction(
   const { G, ctx } = state;
   const isHuman = (id: string): boolean => options.humanPlayerIDs.includes(id);
   const owner = ctx.currentPlayer;
+  const seatView = (id: string) => viewFor(G, id, { gameOver: false });
+  const policyResponse = (id: string) =>
+    options.policySeatIDs?.includes(id)
+      ? firstAccepted(state, id, planResponses(seatView(id), id), '应答')
+      : null;
 
   // 对局已结束
   if (ctx.gameover !== undefined) return null;
@@ -104,23 +106,99 @@ export function nextAutoAction(
     return { playerID: roller, move: 'rollDice', args: [], why: `${roller} 掷骰` };
   }
 
-  // 响应窗口：取第一个还没响应的响应者，由响应者本人发；按策略行动的 Bot 座位可能抵消，其余一律放弃
+  // 解封的所有响应者可同时行动。首位真人思考期间，后面的策略 Bot 也能在共享截止前响应。
   const window = G.pendingResponseWindow;
   if (window) {
-    const next = window.responders.find((id) => !window.responded.includes(id));
-    if (next !== undefined) {
-      if (isHuman(next)) return null;
-      if (options.policySeatIDs?.includes(next)) {
-        const cancel = pickResponse(state, next);
-        if (cancel !== null) return cancel;
-      }
-      return {
+    const waiting = window.responders.filter((id) => !window.responded.includes(id));
+    let next = waiting[0];
+    if (next !== undefined && isHuman(next)) {
+      next = waiting.find((id) => !isHuman(id) && options.policySeatIDs?.includes(id));
+    }
+    if (next === undefined) return null;
+    return (
+      policyResponse(next) ?? {
         playerID: next,
         move: 'passResponse',
         args: [],
         why: `响应者 ${next} 放弃响应`,
-      };
-    }
+      }
+    );
+  }
+
+  const gravity = G.pendingGravity;
+  if (gravity) {
+    const picker = gravity.pickOrder[gravity.pickCursor % gravity.pickOrder.length]!;
+    if (isHuman(picker)) return null;
+    return {
+      playerID: picker,
+      move: 'resolveGravityPick',
+      args: defaultArgsFor('resolveGravityPick', G, picker),
+      why: '万有引力挑牌',
+    };
+  }
+  if (G.pendingNightmareUnlock) {
+    const { playerID } = G.pendingNightmareUnlock;
+    if (isHuman(playerID)) return null;
+    return { playerID, move: 'respondNightmareUnlock', args: ['discard'], why: '弃掉翻开的梦魇' };
+  }
+  if (G.pendingNightmareParams) {
+    if (isHuman(G.dreamMasterID)) return null;
+    const { layer, nightmareId } = seatView(G.dreamMasterID).pendingNightmareParams!;
+    const params =
+      nightmareId === 'nightmare_echo'
+        ? { targetLayer: layer, action: 'add' }
+        : { bribedTargets: [] };
+    return {
+      playerID: G.dreamMasterID,
+      move: 'resolveNightmareParams',
+      args: [params],
+      why: '梦主决定梦魇效果',
+    };
+  }
+  if (G.pendingChessTranspose) {
+    if (isHuman(G.dreamMasterID)) return null;
+    const view = seatView(G.dreamMasterID);
+    const layer = view.pendingChessTranspose!.layer;
+    const vault = view.vaults.find((v) => v.layer === layer);
+    const coin = view.vaults.find((v) => !v.isOpened && v.contentType === 'coin');
+    const args = vault?.contentType === 'secret' && coin ? [layer, coin.layer] : [];
+    return {
+      playerID: G.dreamMasterID,
+      move: 'respondChessTranspose',
+      args,
+      why: args.length ? '易位保护秘密金库' : '跳过易位',
+    };
+  }
+  if (G.pendingKillHandover) {
+    const { victimID, count } = G.pendingKillHandover;
+    if (isHuman(victimID)) return null;
+    const cards = cheapestCards(seatView(victimID).players[victimID]!.hand!, count)!;
+    return {
+      playerID: victimID,
+      move: 'respondKillHandover',
+      args: [cards],
+      why: '交出价值最低的手牌',
+    };
+  }
+  const skill = G.pendingShootSkillChoice;
+  if (skill) {
+    if (isHuman(skill.shooterID)) return null;
+    const view = seatView(skill.shooterID);
+    const shot = view.pendingShootSkillChoice!;
+    const faces = shot.deathFaces!;
+    const handRoll = Math.max(1, Math.min(6, view.players[shot.targetPlayerID]!.handCount));
+    // 毒针掷前决定：两骰差值为 1 的概率高于普通 SHOOT，6 则绝不可能。
+    const activate =
+      shot.kind === 'taurus' ||
+      (shot.kind === 'scorpius'
+        ? faces.includes(1)
+        : !faces.includes(shot.roll!) && faces.includes(handRoll));
+    return {
+      playerID: skill.shooterID,
+      move: 'respondShootSkillChoice',
+      args: [activate],
+      why: activate ? '发动射击技能' : '保留原判定',
+    };
   }
 
   // 梦境窥视：梦主决定是否派贿赂牌，Bot 梦主一律不派，避免白白消耗贿赂池
@@ -134,16 +212,22 @@ export function nextAutoAction(
     };
   }
 
-  // 金币金库打开：梦主三选一。Bot 梦主池里有可派的牌就派贿赂牌（并弃掉该层梦魇），池空了就弃掉梦魇；
-  // 不主动发动梦魇，避免需要附加参数的效果出错而卡住对局。梦主是真人就等他选择。
+  // 真人代发沿用派贿赂或弃掉的默认动作；策略梦主可以选择发动有利的梦魇。
   if (G.pendingVaultDecision) {
-    if (isHuman(G.dreamMasterID)) return null;
-    const canDeal = G.bribePool.some((b) => b.status === 'inPool');
+    const master = G.dreamMasterID;
+    if (isHuman(master)) return null;
+    const view = seatView(master);
+    if (options.policySeatIDs?.includes(master)) {
+      return firstAccepted(state, master, vaultDecisionPlan(view), '金库决策');
+    }
+    const canDeal =
+      view.pendingVaultDecision!.openerID !== master &&
+      view.bribePool.some((b) => b.status === 'inPool');
     return {
-      playerID: G.dreamMasterID,
+      playerID: master,
       move: 'masterVaultDecision',
       args: [canDeal ? 'bribe' : 'discard'],
-      why: canDeal ? `梦主 ${G.dreamMasterID} 派贿赂牌` : `梦主 ${G.dreamMasterID} 弃掉梦魇`,
+      why: canDeal ? '派贿赂牌' : '弃掉梦魇',
     };
   }
 
@@ -175,12 +259,14 @@ export function nextAutoAction(
     };
   }
 
-  // SHOOT 响应窗口：被射击的目标放弃闪避 / 接受惩罚而不弃牌，一律以目标本人的名义发；目标是真人就等他应答。
+  // SHOOT 响应由被射击的目标决定。
   const shoot = G.pendingShootResponse;
   if (shoot) {
     const target = shoot.targetPlayerID;
     if (isHuman(target)) return null;
-    if (shoot.responseType === 'terrorist') {
+    const action = policyResponse(target);
+    if (action) return action;
+    if (seatView(target).pendingShootResponse!.responseType === 'terrorist') {
       return {
         playerID: target,
         move: 'respondTerroristAccept',
@@ -191,16 +277,18 @@ export function nextAutoAction(
     return { playerID: target, move: 'respondShootPass', args: [], why: `${target} 放弃闪避` };
   }
 
-  // 处女·完美：Bot 一律不发动，以处女本人的名义放弃；处女是真人就等她选择。
+  // 处女·完美：本人选效果。
   const virgo = G.pendingVirgoChoice;
   if (virgo) {
     if (isHuman(virgo.virgoID)) return null;
-    return {
-      playerID: virgo.virgoID,
-      move: 'respondVirgoPerfect',
-      args: ['skip'],
-      why: `${virgo.virgoID} 不发动完美`,
-    };
+    return (
+      policyResponse(virgo.virgoID) ?? {
+        playerID: virgo.virgoID,
+        move: 'respondVirgoPerfect',
+        args: ['skip'],
+        why: `${virgo.virgoID} 不发动完美`,
+      }
+    );
   }
 
   // 黑洞·吞噬：名单里的每个人各自交 1 张牌，不限先后。Bot 座位以本人的名义代交，
@@ -229,32 +317,32 @@ export function nextAutoAction(
     };
   }
 
-  // 雅典娜·急智：Bot 一律放弃，以雅典娜本人的名义应答；雅典娜是真人就等她选择。
+  // 雅典娜·急智：本人挑弃牌堆中的牌。
   const wit = G.pendingAthenaWit;
   if (wit) {
     if (isHuman(wit.athenaID)) return null;
-    return {
-      playerID: wit.athenaID,
-      move: 'respondAthenaWit',
-      args: [null],
-      why: `${wit.athenaID} 放弃急智`,
-    };
+    return (
+      policyResponse(wit.athenaID) ?? {
+        playerID: wit.athenaID,
+        move: 'respondAthenaWit',
+        args: [null],
+        why: `${wit.athenaID} 放弃急智`,
+      }
+    );
   }
 
   // 土星·律令：以梦主本人的名义应答；按策略行动的 Bot 梦主有同名牌就抵消，否则放过；梦主是真人就等他选择。
   const decree = G.pendingSaturnDecree;
   if (decree) {
     if (isHuman(decree.masterID)) return null;
-    if (options.policySeatIDs?.includes(decree.masterID)) {
-      const counter = pickResponse(state, decree.masterID);
-      if (counter !== null) return counter;
-    }
-    return {
-      playerID: decree.masterID,
-      move: 'respondSaturnDecree',
-      args: [null],
-      why: `${decree.masterID} 不发动律令`,
-    };
+    return (
+      policyResponse(decree.masterID) ?? {
+        playerID: decree.masterID,
+        move: 'respondSaturnDecree',
+        args: [null],
+        why: `${decree.masterID} 不发动律令`,
+      }
+    );
   }
 
   // 回合主人是真人：等他操作

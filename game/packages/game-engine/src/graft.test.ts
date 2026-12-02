@@ -137,6 +137,7 @@ describe('嫁接 · 直接调用 move 函数（纯单元）', () => {
           heartLockValue: 3,
         },
       },
+      peekedVaultsByPlayer: {},
       vaults: [],
       bribePool: [],
       deck: { cards: ['c1', 'c2', 'c3'], discardPile: [] },

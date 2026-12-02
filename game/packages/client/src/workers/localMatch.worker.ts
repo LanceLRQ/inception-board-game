@@ -2,6 +2,7 @@
 // 对局由引擎包的对局运行器驱动：1 个真人（玩家 0）+ N 个 Bot。
 // 所有判断都在 LocalMatchSession 里；这里只负责 Comlink 外壳、自动循环的定时调度与日志。
 
+import type { MatchRuleSelection } from '@/lib/matchRules';
 import * as Comlink from 'comlink';
 import { CURRENT_SCHEMA_VERSION } from '@icgame/game-engine';
 import type { RejectReason } from '@icgame/game-engine/runner';
@@ -25,7 +26,7 @@ import {
 export type LocalMoveResult = { ok: true } | { ok: false; reason: RejectReason };
 
 /** 建局选项 */
-export interface CreateLocalMatchOptions {
+export interface CreateLocalMatchOptions extends Partial<MatchRuleSelection> {
   /** 把这局存档到本机（/local 页开；好友房的本地模式不开） */
   persist?: boolean;
   /** 优先从存档恢复；存档不可用时开新局 */
@@ -233,12 +234,11 @@ const workerApi: LocalMatchWorker = {
     const saves = persist || resume ? await getSaves() : NO_LOCAL_SAVES;
     const started = await startLocalMatch(
       {
+        ...options,
         playerCount,
         matchID,
         persist,
         resume,
-        seed: options?.seed,
-        botPlaysCards: options?.botPlaysCards,
         botStepMs: options?.botStepMs ?? BOT_STEP_MS,
       },
       saves,

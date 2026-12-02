@@ -7,7 +7,7 @@ import { useEffectsStore } from '../../../stores/useEffectsStore';
 import type { MatchController } from '../controllerTypes';
 import type { BoardModel } from '../model/boardModel';
 import type { StageState } from '../model/stageState';
-import { buildSeatViews } from '../model/seatModel';
+import { buildSeatViews, currentWorldView } from '../model/seatModel';
 import { markersBySeat } from '../seatMarkers';
 import { awaitedSeatIDs } from '../awaitingNotice';
 import { MatchOutcome } from '../shared/MatchOutcome';
@@ -21,15 +21,8 @@ import { cardTargetKind } from '../model/handDerive';
 import { getCardImageUrl } from '../../../lib/cardImages';
 import { ChatBubble } from '../shared/ChatBubble';
 import { CardArt } from '../../CardArt';
-import { getCharacterSkillSummary, getCardMeta } from '../../../lib/cards';
-
-const CARD_SUMMARIES: Record<string, string> = {
-  action_shoot: '向同层的另一位玩家发起攻击，由目标玩家掷骰决定结果。',
-  action_unlock: '解开所在层的一道心锁，或抵消另一张用于解锁的解封。',
-  action_dream_transit: '穿过梦境的边界，移动到相邻的另一层。',
-  action_kick: '与另一位玩家交换所在的梦境层。',
-  action_dream_peek: '窥视金库或贿赂牌，具体效果取决于你的角色。查看结果仅对使用者可见。',
-};
+import { getCardMeta } from '../../../lib/cards';
+import { CARD_SUMMARIES } from '../../../lib/cardSummaries';
 
 interface DesktopStageProps {
   readonly children: ReactNode;
@@ -90,10 +83,7 @@ export function DesktopStage({
     });
     return () => animations.forEach((a) => a.cancel());
   }, [state.currentPlayerID, seats, reduced]);
-  const worlds = (controller.view?.activeWorldViews ?? []).map((id) => ({
-    id,
-    info: getCharacterSkillSummary(id),
-  }));
+  const world = currentWorldView(state);
   const { t } = useTranslation();
   const { readingItem } = useHandSelection();
   const card = readingItem ? getCardMeta(readingItem.card) : undefined;
@@ -145,15 +135,15 @@ export function DesktopStage({
         </div>
         <div className="tabletop-world">
           <span>本局世界观</span>
-          {worlds.map(({ id, info }) => (
-            <div key={id}>
-              <strong>{info?.worldView?.name ?? info?.name}</strong>
-              <p>{info?.worldView?.description}</p>
-              <button type="button" onClick={() => controller.preview.open(id)}>
+          {world && (
+            <div>
+              <strong>{world.name}</strong>
+              <p>{world.description}</p>
+              <button type="button" onClick={() => controller.preview.open(world.id)}>
                 查看梦主完整说明 ↗
               </button>
             </div>
-          ))}
+          )}
         </div>
       </aside>
       <section className="tabletop-center" data-testid="center-stage">
@@ -198,10 +188,7 @@ export function DesktopStage({
                 <span>点击查看解析</span>
               </button>
               <h3>{readingItem.name}</h3>
-              <p>
-                {CARD_SUMMARIES[readingItem.card] ??
-                  ('description' in card ? card.description.split(/[。；\n]/)[0] : '')}
-              </p>
+              <p>{CARD_SUMMARIES[readingItem.card]}</p>
               <small>使用目标</small>
               <p>{target ? t(`desktop.hand.target.${target}`) : '无需目标'}</p>
               <small>关键效果</small>

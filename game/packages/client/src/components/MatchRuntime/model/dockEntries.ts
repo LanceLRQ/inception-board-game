@@ -67,6 +67,7 @@ export interface DockEntrySpec {
 }
 
 export interface DockEntriesInput {
+  readonly mazedPlayerID?: string | null;
   readonly seat: string;
   readonly dreamMasterID: string;
   readonly players: Readonly<Record<string, EntryPlayer | undefined>>;
@@ -168,7 +169,11 @@ export function deriveDockEntries(input: DockEntriesInput): DockEntrySpec[] {
   if (!me) return [];
 
   if (turnPhase === 'draw') {
-    return deriveDrawEntries({ seat, dreamMasterID, players, me, hand, busy });
+    return deriveDrawEntries({ ...input, me }).map((entry) =>
+      input.mazedPlayerID === seat && entry.kind !== 'skipDraw'
+        ? { ...entry, enabled: false, reason: { key: 'skill.reason.maze' } }
+        : entry,
+    );
   }
   if (turnPhase !== 'action') return [];
 
@@ -183,8 +188,8 @@ export function deriveDockEntries(input: DockEntriesInput): DockEntrySpec[] {
 
   const entry = (kind: DockEntryKind, reason: EntryReason | null): DockEntrySpec => ({
     kind,
-    enabled: reason === null,
-    reason,
+    enabled: input.mazedPlayerID !== seat && reason === null,
+    reason: input.mazedPlayerID === seat ? { key: 'skill.reason.maze' } : reason,
   });
 
   // 在迷失层：只能复活自己，不能做别的
@@ -197,7 +202,7 @@ export function deriveDockEntries(input: DockEntriesInput): DockEntrySpec[] {
       entry('masterMove', busy ? busyReason : used ? { key: 'entries.move.reason.used' } : null),
     );
   }
-  if (reviveTargetIds(players, seat).length > 0) {
+  if (reviveTargetIds(players, seat).some((id) => id !== input.mazedPlayerID)) {
     out.push(entry('reviveOther', busy ? busyReason : reviveShort));
   }
   return out;
@@ -210,6 +215,7 @@ export function deriveDockEntries(input: DockEntriesInput): DockEntrySpec[] {
  * 对照：docs/manual/05-dream-thieves.md 小丑、黑天鹅；引擎的 skipDraw / playJokerGamble / playBlackSwanTour（只认抽牌阶段与本人回合）
  */
 function deriveDrawEntries(input: {
+  readonly mazedPlayerID?: string | null;
   readonly seat: string;
   readonly dreamMasterID: string;
   readonly players: Readonly<Record<string, EntryPlayer | undefined>>;
@@ -228,7 +234,8 @@ function deriveDrawEntries(input: {
   if (me.isAlive && me.characterId === JOKER_CHARACTER_ID) out.push(entry('jokerGamble'));
   if (me.isAlive && me.characterId === BLACK_SWAN_CHARACTER_ID) {
     const recipients = Object.entries(players).filter(
-      ([id, p]) => id !== seat && id !== dreamMasterID && p?.isAlive === true,
+      ([id, p]) =>
+        id !== seat && id !== dreamMasterID && id !== input.mazedPlayerID && p?.isAlive === true,
     ).length;
     const used = (me.skillUsedThisTurn?.[BLACK_SWAN_SKILL_KEY] ?? 0) > 0;
     const reason: EntryReason | null = busyReason
@@ -247,6 +254,7 @@ function deriveDrawEntries(input: {
     const givers = Object.entries(players).filter(
       ([id, p]) =>
         id !== seat &&
+        id !== input.mazedPlayerID &&
         p?.isAlive === true &&
         p.currentLayer === me.currentLayer &&
         (p.handCount ?? 0) > 0,

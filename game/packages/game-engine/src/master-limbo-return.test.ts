@@ -102,7 +102,8 @@ describe('梦主迷失层复活的落点', () => {
     expect(lost.isAlive).toBe(false);
     expect(lost.currentLayer).toBe(0);
     expect(lost.layerBeforeLimbo).toBe(3);
-    const handAtDeath = lost.hand;
+    s = step(s, 'pM', 'respondKillHandover', [lost.hand.slice(1, 3)]);
+    const handAtDeath = s.G.players.pM!.hand;
     s = step(s, 'p1', 'endActionPhase');
     s = step(s, 'p1', 'skipDiscard');
     expect(s.ctx.currentPlayer).toBe('pM');

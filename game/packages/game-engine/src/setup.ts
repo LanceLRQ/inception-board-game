@@ -3,7 +3,12 @@
 import type { Layer, CardID, Faction } from '@icgame/shared';
 import { ACTION_CARDS } from '@icgame/shared';
 import { CURRENT_SCHEMA_VERSION } from './migrations.js';
-import type { LastDiceRoll, PendingDiceRoll } from './moves/diceGate.js';
+import type {
+  LastDiceRoll,
+  PendingDiceRoll,
+  ShootChoiceResume,
+  ShootDiceResume,
+} from './moves/diceGate.js';
 import { seededShuffle } from './prng.js';
 import {
   PLAYER_COUNT_CONFIGS,
@@ -49,9 +54,14 @@ function buildInitialBribePool(
   }));
 }
 
-function buildInitialDeck(expansionEnabled: boolean, rngSeed: string): CardID[] {
+function buildInitialDeck(
+  expansionEnabled: boolean,
+  exCardsEnabled: boolean,
+  rngSeed: string,
+): CardID[] {
   const cards: CardID[] = [];
   for (const def of ACTION_CARDS) {
+    if (def.id === 'action_shift' && !exCardsEnabled) continue;
     if (def.isExpansion && !expansionEnabled) continue;
     const qty = Math.max(1, def.quantity ?? 1);
     for (let i = 0; i < qty; i++) cards.push(def.id as CardID);
@@ -97,6 +107,8 @@ export interface SetupState {
   expansionEnabled: boolean;
   layers: Record<number, LayerSetup>;
   vaults: VaultSetup[];
+  /** 每个座位上次窥视该层时看到的内容，易位不改变这份记忆。 */
+  peekedVaultsByPlayer: Record<string, Partial<Record<number, VaultSetup['contentType']>>>;
   bribePool: BribeSetup[];
   deck: DeckSetup;
   unlockThisTurn: number;
@@ -129,6 +141,10 @@ export interface SetupState {
     pickOrder: string[]; // 从 bonder 起按 playOrder 顺序
     pickCursor: number;
   } | null;
+  pendingNightmareUnlock?: { playerID: string; layer: number; nightmareId: CardID } | null;
+  pendingNightmareParams?: { layer: number; nightmareId: CardID; activatorID: string } | null;
+  // docs/manual/06-dream-master.md 棋局。fromUnlock 只用于续接解封成功后的技能。
+  pendingChessTranspose?: { layer: number; openerID: string; fromUnlock: boolean } | null;
   // 移形换影（EX）：当回合开始时快照；回合末强制还原
   // 对照：docs/manual/04-action-cards.md 移形换影
   shiftSnapshot: Record<string, CardID> | null;
@@ -170,6 +186,18 @@ export interface SetupState {
     /** target 提交的分组（提交后填入） */
     split: { pile1: CardID[]; pile2: CardID[] } | null;
   } | null;
+  // docs/manual/03-game-flow.md 死亡：须选牌时只记录交牌双方和张数。
+  pendingKillHandover?: { victimID: string; killerID: string; count: number } | null;
+  // docs/manual/05-dream-thieves.md 天蝎、灵雕师、金牛：续接参数只留在引擎。
+  pendingShootSkillChoice?:
+    | ({
+        shooterID: string;
+        targetPlayerID: string;
+      } & (
+        | { kind: 'scorpius'; roll: null; resume: ShootChoiceResume }
+        | { kind: 'soulSculptor' | 'taurus'; roll: number; resume: ShootDiceResume }
+      ))
+    | null;
   // 意念判官·定罪：SHOOT 双骰待选（两步 move 中间态）
   // 对照：docs/manual/05-dream-thieves.md 意念判官
   pendingSudgerRolls?: {
@@ -513,9 +541,14 @@ export function createInitialState(options: {
     expansionEnabled: options.expansionEnabled ?? false,
     layers,
     vaults,
+    peekedVaultsByPlayer: {},
     bribePool: buildInitialBribePool(rngSeed, config.dealCount, config.shatterCount),
     deck: {
-      cards: buildInitialDeck(options.expansionEnabled ?? false, rngSeed),
+      cards: buildInitialDeck(
+        options.expansionEnabled ?? false,
+        options.exCardsEnabled ?? false,
+        rngSeed,
+      ),
       discardPile: [],
     },
     unlockThisTurn: 0,
@@ -527,6 +560,11 @@ export function createInitialState(options: {
     pendingGraft: null,
     pendingResonance: null,
     pendingGravity: null,
+    pendingNightmareUnlock: null,
+    pendingNightmareParams: null,
+    pendingKillHandover: null,
+    pendingShootSkillChoice: null,
+    pendingChessTranspose: null,
     shiftSnapshot: null,
     pendingResponseWindow: null,
     pendingPeekDecision: null,

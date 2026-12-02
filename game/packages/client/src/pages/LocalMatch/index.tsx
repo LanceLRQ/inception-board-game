@@ -6,30 +6,36 @@
 //   2. LocalMatchRuntime 创建 Worker、驱动对局（并把进度存到本机），渲染棋盘 + 角色信息 + 主动技能面板
 //   3. 再来一局 → 回到人数选择
 
+import { MATCH_MIN_PLAYERS } from '@icgame/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
-import { History, Play, Plus, RotateCcw, Users } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { ArrowLeft, ChevronDown, History, Play, Plus, RotateCcw, Users } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { formatSavedAt } from '../../lib/formatSavedAt';
 import { readFixedSeed } from '../../lib/fixedSeed';
 import { readBotCardPlay, readBotStepMs } from '../../lib/botCardPlay';
-import { clearLocalSave, readLocalSaveMeta } from '../../lib/localSaveAccess';
+import { readLocalSaveMeta } from '../../lib/localSaveAccess';
 import type { LocalSaveMeta } from '../../lib/localMatchSave';
 import { logger } from '../../lib/logger';
 import { toast } from '../../lib/toast';
 import { LocalMatchRuntime } from '../../components/LocalMatchRuntime';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { MatchRuleOptions } from '@/components/MatchRuleOptions';
+import { DEFAULT_MATCH_RULES, PLAYER_COUNT_OPTIONS } from '@/lib/matchRules';
+
+type SavedPrompt = { kind: 'prompt'; meta: LocalSaveMeta; savedAtLabel: string };
 
 type Stage =
   | { kind: 'checking' }
-  | { kind: 'prompt'; meta: LocalSaveMeta; savedAtLabel: string }
-  | { kind: 'select' }
+  | SavedPrompt
+  | { kind: 'select'; saved?: SavedPrompt }
   | { kind: 'playing'; resume: boolean };
 
 export default function LocalMatch() {
   const { t, i18n } = useTranslation();
-  const [playerCount, setPlayerCount] = useState(4);
+  const [playerCount, setPlayerCount] = useState<number>(MATCH_MIN_PLAYERS);
+  const [rules, setRules] = useState(DEFAULT_MATCH_RULES);
   const [stage, setStage] = useState<Stage>({ kind: 'checking' });
   // `/local?seed=...`：固定种子，端到端与走查用（本地单机局，无信息优势问题）
   const [search] = useSearchParams();
@@ -74,12 +80,6 @@ export default function LocalMatch() {
     setStage({ kind: 'playing', resume: true });
   }, []);
 
-  const handleNewMatch = useCallback(async () => {
-    await clearLocalSave();
-    logger.flow('game', 'discard saved local match');
-    setStage({ kind: 'select' });
-  }, []);
-
   const handleRestart = useCallback(() => {
     setStage({ kind: 'select' });
   }, []);
@@ -95,6 +95,13 @@ export default function LocalMatch() {
       </div>
     );
   }
+
+  const homeLink = (
+    <Link to="/" className={cn(buttonVariants({ variant: 'link' }), 'mt-2 min-h-11 text-dim')}>
+      <ArrowLeft aria-hidden="true" />
+      {t('error.home')}
+    </Link>
+  );
 
   // === 有未结束的存档：继续还是开新局 ===
   if (stage.kind === 'prompt') {
@@ -128,7 +135,7 @@ export default function LocalMatch() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => void handleNewMatch()}
+            onClick={() => setStage({ kind: 'select', saved: stage })}
             className="h-11 gap-2 border-line-strong px-4 font-bold"
             data-testid="local-resume-new"
           >
@@ -136,12 +143,14 @@ export default function LocalMatch() {
             {t('localMatch.resumeNew')}
           </Button>
         </div>
+        {homeLink}
       </div>
     );
   }
 
   // === 游戏未开始：人数选择界面 ===
   if (stage.kind === 'select') {
+    const { saved } = stage;
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center bg-background p-6 text-foreground">
         <h1 className="mb-6 text-2xl font-bold">
@@ -149,27 +158,29 @@ export default function LocalMatch() {
           {t('localMatch.title', { defaultValue: '人机对战' })}
         </h1>
 
-        <div className="mb-6 flex items-center gap-4">
-          <span className="text-sm text-muted-foreground">
+        <fieldset className="mb-3 w-full max-w-md">
+          <legend className="mb-2 w-full text-center text-sm text-dim">
             {t('localMatch.playerCount', { defaultValue: '玩家人数' })}
-          </span>
-          {[4, 5, 6].map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => setPlayerCount(n)}
-              aria-pressed={playerCount === n}
-              className={cn(
-                'flex h-11 w-11 items-center justify-center rounded-full border text-sm font-medium transition-colors',
-                playerCount === n
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-input bg-muted text-muted-foreground hover:bg-muted/70',
-              )}
-            >
-              {n}
-            </button>
-          ))}
-        </div>
+          </legend>
+          <div className="mx-auto flex max-w-60 flex-wrap justify-center gap-2 sm:max-w-none">
+            {PLAYER_COUNT_OPTIONS.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setPlayerCount(n)}
+                aria-pressed={playerCount === n}
+                className={cn(
+                  'flex h-11 w-11 items-center justify-center rounded-full border text-sm font-medium transition-colors',
+                  playerCount === n
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-input bg-muted text-muted-foreground hover:bg-muted/70',
+                )}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </fieldset>
 
         <p className="mb-4 text-xs text-muted-foreground">
           {t('localMatch.humanPlusBot', {
@@ -177,6 +188,16 @@ export default function LocalMatch() {
             defaultValue: `你 + ${playerCount - 1} 个 AI`,
           })}
         </p>
+
+        <details className="group mb-4 w-full max-w-xs rounded-md border border-line">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-sm font-medium focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+            {t('matchRules.title')}
+            <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="border-t border-line px-3">
+            <MatchRuleOptions value={rules} onChange={setRules} />
+          </div>
+        </details>
 
         <button
           type="button"
@@ -186,6 +207,13 @@ export default function LocalMatch() {
           <Play className="h-4 w-4" />
           {t('localMatch.start', { defaultValue: '开始游戏' })}
         </button>
+        {saved && (
+          <Button variant="outline" className="mt-3 min-h-11" onClick={() => setStage(saved)}>
+            <RotateCcw aria-hidden="true" />
+            {t('localMatch.backToSaved')}
+          </Button>
+        )}
+        {homeLink}
       </div>
     );
   }
@@ -194,6 +222,7 @@ export default function LocalMatch() {
   return (
     <LocalMatchRuntime
       playerCount={playerCount}
+      {...rules}
       onRestart={handleRestart}
       persist
       resume={stage.resume}

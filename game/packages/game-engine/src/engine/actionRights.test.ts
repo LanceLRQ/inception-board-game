@@ -150,6 +150,51 @@ interface BlockingRow {
 }
 
 const blockingRows: BlockingRow[] = [
+  {
+    name: '梦魇解封打牌人',
+    patch: { pendingNightmareUnlock: { playerID: 'p2', layer: 1, nightmareId: 'nightmare_echo' } },
+    actor: 'p2',
+    moves: ['respondNightmareUnlock'],
+    other: 'pM',
+  },
+  {
+    name: '梦魇附加参数',
+    patch: {
+      pendingNightmareParams: { activatorID: 'p2', layer: 1, nightmareId: 'nightmare_echo' },
+    },
+    actor: 'pM',
+    moves: ['resolveNightmareParams'],
+    other: 'p2',
+  },
+  {
+    name: '棋局易位',
+    patch: { pendingChessTranspose: { openerID: 'p2', layer: 1, fromUnlock: true } },
+    actor: 'pM',
+    moves: ['respondChessTranspose'],
+    other: 'p2',
+  },
+  {
+    name: '击杀交牌',
+    patch: { pendingKillHandover: { victimID: 'p3', killerID: 'p2', count: 2 } },
+    actor: 'p3',
+    moves: ['respondKillHandover'],
+    other: 'p2',
+  },
+  {
+    name: '射手决定毒针',
+    patch: {
+      pendingShootSkillChoice: {
+        kind: 'scorpius',
+        shooterID: 'p2',
+        targetPlayerID: 'p3',
+        roll: null,
+        resume: { purpose: 'imperial', shooterID: 'p2', targetID: 'p3' },
+      },
+    },
+    actor: 'p2',
+    moves: ['respondShootSkillChoice'],
+    other: 'p3',
+  },
   { name: 'pendingGraft', patch: graft, actor: 'p2', moves: ['resolveGraft'], other: 'p3' },
   {
     name: 'pendingGravity',
@@ -477,27 +522,7 @@ describe('行动权表 · 一致性', () => {
     });
 
     it('与行动权表里实际挡住行动的字段一致', () => {
-      const states = [
-        base({
-          ...graft,
-          ...gravity,
-          ...shootMove,
-          ...sudger,
-          ...libraBefore,
-          ...peekDecision,
-          ...vaultDecision,
-          ...peekReveal,
-          ...virgo,
-          ...shootResponse,
-          ...blackHoleLevy,
-          ...diceRoll,
-          ...darwinReturn,
-          ...athenaWit,
-          ...saturnDecree,
-          ...responseWindow,
-        }),
-        base(unlockOnly),
-      ];
+      const states = blockingRows.map((row) => base(row.patch));
       const blocking = states.flatMap((st) => listAwaiting(st).filter((entry) => entry.blocking));
       expect([...new Set(blocking.map((entry) => entry.field))].sort()).toEqual(
         [...BLOCKING_FIELDS].sort(),

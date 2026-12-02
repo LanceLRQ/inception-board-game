@@ -17,6 +17,7 @@
 // 与雅典娜·急智的先后：律令窗口在前，被抵消的牌不再问雅典娜；本层套在雅典娜那一层之外，所以放过之后重放时才会轮到雅典娜。
 // 与【解封】响应窗口的先后：律令窗口在前，放过之后才进入原来的解封响应窗口。
 
+import { isMazeSkillDisabled } from './maze.js';
 import type { CardID } from '@icgame/shared';
 import type { SetupState } from '../setup.js';
 import {
@@ -47,6 +48,7 @@ export function findSaturnDecreeMaster(
   args: readonly unknown[],
 ): { masterID: string; cardId: CardID } | null {
   if (G.phase !== 'playing') return null;
+  if (isMazeSkillDisabled(G, G.dreamMasterID)) return null;
   const master = G.players[G.dreamMasterID];
   if (!master || !master.isAlive || master.characterId !== SATURN_MASTER_CHARACTER) return null;
   if (userID === G.dreamMasterID || userID !== G.currentPlayerID) return null;

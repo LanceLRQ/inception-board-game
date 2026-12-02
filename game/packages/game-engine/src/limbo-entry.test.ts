@@ -351,27 +351,82 @@ describe('SHOOT 击杀交手牌', () => {
       { random: fixedRandom(1) },
     );
 
-  it('被击杀者把手牌前 2 张交给击杀者，进迷失层并视为已死亡', () => {
+  it('击杀立刻进迷失层，被击杀者随后选 2 张交给凶手', () => {
     const res = shoot(duel([KICK, UNLOCK, SHOOT]));
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     const G = res.state.G;
-    expect(G.players.p1!.hand).toEqual([KICK, UNLOCK]);
-    expect(G.players.p2!.hand).toEqual([SHOOT]);
+    expect(G.players.p1!.hand).toEqual([]);
+    expect(G.players.p2!.hand).toEqual([KICK, UNLOCK, SHOOT]);
+    expect(G.pendingKillHandover).toEqual({ victimID: 'p2', killerID: 'p1', count: 2 });
+    for (const [playerID, cards] of [
+      ['p1', [UNLOCK, SHOOT]],
+      ['p2', [KICK]],
+      ['p2', [KICK, KICK]],
+      ['p2', [SHOOT, TRANSIT]],
+    ] as const) {
+      expect(
+        applyMoveSettled(game, res.state, { playerID, move: 'respondKillHandover', args: [cards] })
+          .ok,
+      ).toBe(false);
+    }
+    const handover = applyMoveSettled(game, res.state, {
+      playerID: 'p2',
+      move: 'respondKillHandover',
+      args: [[SHOOT, UNLOCK]],
+    });
+    if (!handover.ok) throw new Error('被击杀者交牌失败');
+    expect(handover.state.G.pendingKillHandover).toBeNull();
+    expect(handover.state.G.players.p1!.hand).toEqual([SHOOT, UNLOCK]);
+    expect(handover.state.G.players.p2!.hand).toEqual([KICK]);
+    expect(handover.state.G.players.p1!.shootCount).toBe(G.players.p1!.shootCount);
     expect(G.players.p2!.isAlive).toBe(false);
     expect(G.players.p2!.currentLayer).toBe(0);
     expect(G.layers[0]?.playersInLayer).toContain('p2');
     expect(G.layers[1]!.playersInLayer).not.toContain('p2');
   });
 
-  it('手牌只有 1 张时只交 1 张', () => {
-    const res = shoot(duel([UNLOCK]));
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(res.state.G.players.p1!.hand).toEqual([UNLOCK]);
-    expect(res.state.G.players.p2!.hand).toEqual([]);
-    expect(res.state.G.players.p2!.isAlive).toBe(false);
+  it('等待交牌时保留白羊·星尘和射手·穿心的击杀条件', () => {
+    const initial = duel([KICK, KICK, UNLOCK]);
+    initial.players.p1!.characterId = c('thief_sagittarius');
+    initial.players.p3!.characterId = c('thief_aries');
+    initial.layers[1]!.nightmareId = c('nightmare_echo');
+    const killed = shoot(initial);
+    if (!killed.ok) throw new Error('射击失败');
+    expect(killed.state.G.pendingAriesChoice).toMatchObject({
+      ariesID: 'p3',
+      victimID: 'p2',
+      victimLayer: 1,
+    });
+    const paid = applyMoveSettled(game, killed.state, {
+      playerID: 'p2',
+      move: 'respondKillHandover',
+      args: [[KICK, KICK]],
+    });
+    if (!paid.ok) throw new Error('交牌失败');
+    expect(paid.state.G.pendingAriesChoice).toEqual(killed.state.G.pendingAriesChoice);
+    expect(paid.state.G.players.p1!.skillUsedThisTurn['thief_sagittarius.kills']).toBe(1);
+    expect(
+      applyMoveSettled(game, paid.state, {
+        playerID: 'p1',
+        move: 'useSagittariusHeartLock',
+        args: [1, -1],
+      }).ok,
+    ).toBe(true);
   });
+
+  it.each([[], [UNLOCK], [KICK, UNLOCK]].map((hand) => ({ hand })))(
+    '被击杀者仅有 $hand 时自动全给',
+    ({ hand }) => {
+      const res = shoot(duel(hand));
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.state.G.pendingKillHandover).toBeNull();
+      expect(res.state.G.players.p1!.hand).toEqual(hand);
+      expect(res.state.G.players.p2!.hand).toEqual([]);
+      expect(res.state.G.players.p2!.isAlive).toBe(false);
+    },
+  );
 });
 
 describe('随机对局', () => {

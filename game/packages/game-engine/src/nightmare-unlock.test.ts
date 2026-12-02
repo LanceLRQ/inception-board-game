@@ -1,6 +1,9 @@
 // 梦魇解封行动牌单测
 // 对照：docs/manual/04-action-cards.md 梦魇解封
 
+import { applyMove } from './runner/matchRunner.js';
+import { game, load, scene } from './testing/runnerHarness.js';
+import { viewFor } from './engine/matchView.js';
 import { describe, it, expect } from 'vitest';
 import { InceptionCityGame } from './game.js';
 import type { SetupState } from './setup.js';
@@ -62,6 +65,7 @@ function makeState(overrides: Partial<SetupState> = {}): SetupState {
       2: makeLayer(2, null),
       3: makeLayer(3, 'nightmare_echo', true), // 已翻开
     } as SetupState['layers'],
+    peekedVaultsByPlayer: {},
     vaults: [],
     bribePool: [],
     deck: { cards: [] as CardID[], discardPile: [] as CardID[] },
@@ -159,5 +163,106 @@ describe('playNightmareUnlock', () => {
   it('非 action 阶段 → 拒绝', () => {
     const s = makeState({ turnPhase: 'draw' });
     expect(play(s, 1)).toBe('INVALID_MOVE');
+  });
+});
+
+describe('梦魇解封 R-11 · 真实座位应答（docs/manual/04-action-cards.md）', () => {
+  function sceneFor(nightmareId: CardID, activator = 'p1') {
+    const G = scene(
+      {
+        p1: { hand: ['action_nightmare_unlock'], layer: 1 },
+        pM: { hand: ['action_nightmare_unlock'], layer: 2 },
+      },
+      { currentPlayerID: activator },
+    );
+    G.layers[1]!.nightmareId = nightmareId;
+    return load(G);
+  }
+
+  function accept(
+    state: ReturnType<typeof load>,
+    playerID: string,
+    move: string,
+    ...args: unknown[]
+  ) {
+    const result = applyMove(game, state, { playerID, move, args });
+    if (!result.ok) throw new Error(`${move}: ${result.reason}`);
+    return result.state;
+  }
+
+  it.each(['nightmare_echo', 'nightmare_plague'])(
+    '%s：打牌者只决定是否发动，梦主决定参数',
+    (id) => {
+      const opened = accept(
+        sceneFor(id),
+        'p1',
+        'playNightmareUnlock',
+        'action_nightmare_unlock',
+        1,
+      );
+      for (const seat of ['p1', 'pM', 'p2', null]) {
+        expect(viewFor(opened.G, seat, { gameOver: false }).pendingNightmareUnlock).toEqual({
+          layer: 1,
+          nightmareId: id,
+          playerID: 'p1',
+        });
+      }
+      expect(applyMove(game, opened, { playerID: 'p1', move: 'endActionPhase', args: [] }).ok).toBe(
+        false,
+      );
+      expect(
+        applyMove(game, opened, {
+          playerID: 'pM',
+          move: 'respondNightmareUnlock',
+          args: ['discard'],
+        }).ok,
+      ).toBe(false);
+      const next = accept(opened, 'p1', 'respondNightmareUnlock', 'activate');
+      expect(next.G.pendingNightmareUnlock).toBeNull();
+      expect(next.G.pendingNightmareParams).toEqual({
+        layer: 1,
+        nightmareId: id,
+        activatorID: 'p1',
+      });
+      for (const playerID of ['p1', 'pM']) {
+        expect(
+          applyMove(game, next, { playerID, move: 'resolveNightmareParams', args: [{}] }).ok,
+        ).toBe(false);
+      }
+      const params =
+        id === 'nightmare_echo' ? { targetLayer: 1, action: 'add' } : { bribedTargets: [] };
+      const done = accept(next, 'pM', 'resolveNightmareParams', params);
+      expect(done.G.pendingNightmareParams).toBeNull();
+      expect(done.G.layers[1]!.nightmareId).toBeNull();
+      if (id === 'nightmare_echo')
+        expect(done.G.layers[1]!.heartLockValue).toBe(opened.G.layers[1]!.heartLockValue + 1);
+      else expect(done.G.players.p1!.isAlive).toBe(false);
+    },
+  );
+
+  it('梦主自己发动需给合法参数，一次结清；也可当即弃掉', () => {
+    const opened = accept(
+      sceneFor('nightmare_echo', 'pM'),
+      'pM',
+      'playNightmareUnlock',
+      'action_nightmare_unlock',
+      1,
+    );
+    expect(
+      applyMove(game, opened, {
+        playerID: 'pM',
+        move: 'respondNightmareUnlock',
+        args: ['activate'],
+      }).ok,
+    ).toBe(false);
+    const done = accept(opened, 'pM', 'respondNightmareUnlock', 'activate', {
+      targetLayer: 1,
+      action: 'add',
+    });
+    expect(done.G.pendingNightmareParams).toBeNull();
+    expect(done.G.layers[1]!.heartLockValue).toBe(opened.G.layers[1]!.heartLockValue + 1);
+    const discard = accept(opened, 'pM', 'respondNightmareUnlock', 'discard');
+    expect(discard.G.layers[1]!.heartLockValue).toBe(opened.G.layers[1]!.heartLockValue);
+    expect(discard.G.usedNightmareIds).toContain('nightmare_echo');
   });
 });

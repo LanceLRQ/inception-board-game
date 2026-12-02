@@ -9,10 +9,22 @@ import {
   isDreamMaster,
   isOutwardThief,
 } from '../engine/skills.js';
-import type { SetupState } from '../setup.js';
+import type { SetupState, VaultSetup } from '../setup.js';
 import { discardCard, incrementMoveCounter } from '../stateOps.js';
 import { type MoveCtx, guardTurnPhase } from './common.js';
 import { resolveBribePick } from './settlement.js';
+
+function revealVault(G: SetupState, peekerID: string, vault: VaultSetup): SetupState {
+  return {
+    ...G,
+    pendingPeekDecision: null,
+    peekReveal: { peekerID, revealKind: 'vault', vaultLayer: vault.layer },
+    peekedVaultsByPlayer: {
+      ...G.peekedVaultsByPlayer,
+      [peekerID]: { ...G.peekedVaultsByPlayer[peekerID], [vault.layer]: vault.contentType },
+    },
+  };
+}
 
 export const peekMoves = {
   // 打出梦境窥视 · 效果①（盗梦者使用）
@@ -30,30 +42,20 @@ export const peekMoves = {
       if (isDreamMaster(G, ctx.currentPlayer)) return INVALID_MOVE;
       if (!player.hand.includes(cardId)) return INVALID_MOVE;
       if (targetLayer < 1 || targetLayer > 4) return INVALID_MOVE;
-      const hasVault = G.vaults.some((v) => v.layer === targetLayer && !v.isOpened);
-      if (!hasVault) return INVALID_MOVE;
+      const vault = G.vaults.find((v) => v.layer === targetLayer && !v.isOpened);
+      if (!vault) return INVALID_MOVE;
 
       // 棋局世界观：使用梦境窥视的人从牌库顶抽 2 张（对照：docs/manual/06-dream-master.md 棋局 112-113 行）
-      let s = applyChessWorldViewPeek(discardCard(G, ctx.currentPlayer, cardId), ctx.currentPlayer);
+      const s = applyChessWorldViewPeek(
+        discardCard(G, ctx.currentPlayer, cardId),
+        ctx.currentPlayer,
+      );
       const hasInPoolBribe = s.bribePool.some((b) => b.status === 'inPool');
       if (hasInPoolBribe) {
         // 挂起等梦主 masterPeekBribeDecision 决策
-        s = {
-          ...s,
-          pendingPeekDecision: { peekerID: ctx.currentPlayer, targetLayer },
-        };
-      } else {
-        // 无负担窥视：直接挂 peekReveal
-        s = {
-          ...s,
-          peekReveal: {
-            peekerID: ctx.currentPlayer,
-            revealKind: 'vault' as const,
-            vaultLayer: targetLayer,
-          },
-        };
+        return { ...s, pendingPeekDecision: { peekerID: ctx.currentPlayer, targetLayer } };
       }
-      return s;
+      return revealVault(s, ctx.currentPlayer, vault);
     },
     client: false,
   },
@@ -70,7 +72,8 @@ export const peekMoves = {
       // 回合外响应 move：只有梦主能发
       if (ctx.currentPlayer !== G.dreamMasterID) return INVALID_MOVE;
       const { peekerID, targetLayer } = G.pendingPeekDecision;
-      if (!G.players[peekerID]) return INVALID_MOVE;
+      const vault = G.vaults.find((v) => v.layer === targetLayer && !v.isOpened);
+      if (!G.players[peekerID] || !vault) return INVALID_MOVE;
 
       let s: SetupState = G;
       if (deal) {
@@ -83,16 +86,7 @@ export const peekMoves = {
           s = dealt;
         }
       }
-      // 清 pending + 挂 peekReveal（peeker 私密查看）
-      return {
-        ...s,
-        pendingPeekDecision: null,
-        peekReveal: {
-          peekerID,
-          revealKind: 'vault' as const,
-          vaultLayer: targetLayer,
-        },
-      };
+      return revealVault(s, peekerID, vault);
     },
     client: false,
   },
@@ -141,8 +135,17 @@ export const peekMoves = {
     move: ({ G, ctx }: MoveCtx) => {
       if (!G.peekReveal) return INVALID_MOVE;
       if (ctx.currentPlayer !== G.peekReveal.peekerID) return INVALID_MOVE;
-      const s: SetupState = { ...G, peekReveal: null };
-      return incrementMoveCounter(s);
+      const peek = G.peekReveal;
+      let s = G;
+      // 旧存档可能恰好停在已揭示的窗口；恢复后玩家实际看过的这一层也应保留。
+      if (
+        peek.revealKind === 'vault' &&
+        G.peekedVaultsByPlayer[peek.peekerID]?.[peek.vaultLayer] === undefined
+      ) {
+        const vault = G.vaults.find((v) => v.layer === peek.vaultLayer);
+        if (vault) s = revealVault(G, peek.peekerID, vault);
+      }
+      return incrementMoveCounter({ ...s, peekReveal: null });
     },
     client: false,
   },

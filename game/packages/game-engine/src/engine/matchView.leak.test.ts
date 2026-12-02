@@ -250,6 +250,25 @@ describe('泄露扫描 · 随机对局（4 到 10 人）', () => {
 
 const scene = buildViewScene();
 const { G, master, a, b, c, d } = scene;
+it.each([false, true])('窥视快照仅本人可读，终局规则 gameOver=%s', (gameOver) => {
+  const remembered: SetupState = {
+    ...G,
+    peekedVaultsByPlayer: { [a]: { 2: 'secret' }, [b]: { 4: 'coin' } },
+  };
+  const changed: SetupState = {
+    ...remembered,
+    peekedVaultsByPlayer: { ...remembered.peekedVaultsByPlayer, [a]: { 2: 'empty' } },
+  };
+  expect(viewFor(remembered, a, { gameOver }).knownVaults).toEqual({ 2: 'secret' });
+  expect(viewFor(changed, a, { gameOver }).knownVaults).toEqual({ 2: 'empty' });
+  for (const viewer of [b, master, null, 'stranger']) {
+    const view = viewFor(remembered, viewer, { gameOver });
+    expect(view.knownVaults).toEqual(viewer === b ? { 4: 'coin' } : {});
+    expect(view).not.toHaveProperty('peekedVaultsByPlayer');
+    expect(JSON.stringify(viewFor(changed, viewer, { gameOver }))).toBe(JSON.stringify(view));
+  }
+});
+
 const OPEN = { gameOver: false };
 const OVER = { gameOver: true };
 

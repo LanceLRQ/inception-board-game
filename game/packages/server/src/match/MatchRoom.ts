@@ -15,7 +15,12 @@ import {
 } from '@icgame/game-engine/runner';
 import { logger } from '../infra/logger.js';
 import { REPUTATION_TIMEOUT_THRESHOLD } from '../services/ReputationService.js';
-import { planNext, timeoutAction, type TimingConfig } from './scheduling.js';
+import {
+  planNext,
+  responseWindowDuration,
+  timeoutAction,
+  type TimingConfig,
+} from './scheduling.js';
 
 export interface RoomSeat {
   seat: string;
@@ -137,6 +142,9 @@ export class MatchRoom {
   private stateDeadline: { stateID: number; at: number } | null = null;
   /** 当前掷骰闸门的编号与打开时刻：闸门的时限从打开起算，名单里的人共用 */
   private diceGate: { id: number; openedAt: number } | null = null;
+  /** 响应时窗口会被复制，但本次出牌的响应名单保持同一引用。 */
+  private responseWindow: { responders: readonly string[]; openedAt: number; at: number } | null =
+    null;
   /** 每次重新排程加 1，已入队但过期的计时任务据此丢弃 */
   private generation = 0;
   private autoRejects = 0;
@@ -175,6 +183,7 @@ export class MatchRoom {
     seat: string,
     input: { move: string; args: unknown[]; intentId: string; stateID?: number },
   ): Promise<SubmitResult> {
+    const receivedAt = this.now();
     return this.enqueue(async () => {
       if (this.closed || this.over) return { ok: false, code: 'match_over' };
       if (this.seatList.some((s) => s.seat === seat && s.departed)) {
@@ -189,6 +198,10 @@ export class MatchRoom {
         return { ok: false, code: 'stale_state' };
       }
 
+      // 到达房间时已超时的请求不能插入随后逐步落盘的放弃之间。
+      if (this.responseWindow && receivedAt >= this.responseWindow.at) {
+        return { ok: false, code: 'not_active' };
+      }
       const request: MoveRequest = { playerID: seat, move: input.move, args: input.args };
       const outcome = await this.step(request, 'player');
       this.remember(intentKey, outcome);
@@ -219,7 +232,7 @@ export class MatchRoom {
   }
 
   deadlineAt(): number | null {
-    return this.deadline;
+    return this.responseWindow?.at ?? this.deadline;
   }
 
   /** 当前时刻（毫秒），与截止时间同一个时钟；计算「距截止还剩多久」时用 */
@@ -253,6 +266,7 @@ export class MatchRoom {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.responseWindow = null;
     this.clearTimer();
     logger.info({ matchID: this.matchID, stateID: this.state.stateID }, 'room closed');
   }
@@ -312,6 +326,28 @@ export class MatchRoom {
     return now - this.diceGate.openedAt;
   }
 
+  private nextSchedule() {
+    const window = this.state.G.pendingResponseWindow;
+    const now = this.now();
+    if (!window) {
+      this.responseWindow = null;
+    } else if (this.responseWindow?.responders !== window.responders) {
+      this.responseWindow = {
+        responders: window.responders,
+        openedAt: now,
+        at: now + responseWindowDuration(window.timeoutMs, this.deps.timing),
+      };
+    }
+    return planNext(
+      this.state,
+      this.humanSeats(),
+      this.deps.timing,
+      this.botSeats(),
+      this.diceElapsedMs(),
+      this.responseWindow ? now - this.responseWindow.openedAt : 0,
+    );
+  }
+
   private clearTimer(): void {
     this.generation += 1;
     this.storageRetryPending = false;
@@ -355,13 +391,7 @@ export class MatchRoom {
     // 只认退避计时器；存储不可用期间挂着的普通截止计时器照常允许被提前
     if (keepExisting && this.storageRetryPending && this.timer !== null) return;
 
-    const plan = planNext(
-      this.state,
-      this.humanSeats(),
-      this.deps.timing,
-      this.botSeats(),
-      this.diceElapsedMs(),
-    );
+    const plan = this.nextSchedule();
     if (
       plan.kind === 'none' ||
       (plan.kind === 'deadline' && this.timeoutMisses >= MAX_AUTO_FAILURES)
@@ -387,6 +417,11 @@ export class MatchRoom {
     if (plan.kind === 'deadline') {
       this.deadline = timers.now() + delayMs;
       this.stateDeadline = { stateID: this.state.stateID, at: this.deadline };
+      if (this.responseWindow && delayMs === 0) {
+        // 同一窗口已到期：仍走串行的单步落盘与广播，下一位无需再挂计时器。
+        void this.enqueue(() => this.runTimeout(gen));
+        return;
+      }
     }
     this.timer = timers.setTimeout(() => {
       this.timer = null;
@@ -397,13 +432,7 @@ export class MatchRoom {
   private async runAuto(gen: number): Promise<void> {
     if (gen !== this.generation || this.closed || this.over) return;
     try {
-      const plan = planNext(
-        this.state,
-        this.humanSeats(),
-        this.deps.timing,
-        this.botSeats(),
-        this.diceElapsedMs(),
-      );
+      const plan = this.nextSchedule();
       if (plan.kind !== 'auto') {
         this.schedule();
         return;
@@ -643,6 +672,7 @@ export class MatchRoom {
 
     if (gameOver) {
       this.over = true;
+      this.responseWindow = null;
       this.clearTimer();
     } else {
       try {
@@ -662,7 +692,7 @@ export class MatchRoom {
         events: outcome.events,
         request,
         source,
-        deadlineAt: this.deadline,
+        deadlineAt: this.deadlineAt(),
       });
     } catch (err) {
       logger.error({ matchID: this.matchID, err }, 'onStep failed');

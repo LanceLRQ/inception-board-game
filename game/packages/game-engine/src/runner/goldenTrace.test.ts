@@ -82,6 +82,8 @@ function runAll(dumpDir: string | undefined): Game[] {
       const result = runGoldenMatch({
         numPlayers,
         seed,
+        // 黄金轨迹覆盖完整牌表；默认房规的过滤另由开局测试覆盖。
+        setupData: { exCardsEnabled: true, expansionEnabled: true },
         maxSteps: MAX_STEPS,
         checkpointEvery: CHECKPOINT_EVERY,
         onStep: dumpDir ? (step) => lines.push(formatStep(step)) : undefined,
@@ -217,6 +219,7 @@ function explainDivergence(actual: readonly Game[], expectedText: string, actual
     runGoldenMatch({
       numPlayers,
       seed,
+      setupData: { exCardsEnabled: true, expansionEnabled: true },
       maxSteps: MAX_STEPS,
       checkpointEvery: CHECKPOINT_EVERY,
       onStep: (step) => {
@@ -263,6 +266,10 @@ describe('黄金轨迹', () => {
     for (const n of PLAYER_COUNTS) {
       expect(games.filter((g) => g.record.numPlayers === n)).toHaveLength(SEEDS_PER_COUNT);
     }
+  });
+
+  it('每局都到达终局', () => {
+    expect(games.filter((g) => g.record.end !== 'gameover').map((g) => g.record.seed)).toEqual([]);
   });
 
   it('每局都真的在推进：步数、接受数与终局', () => {

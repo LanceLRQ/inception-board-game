@@ -56,7 +56,6 @@
     "players": "玩家",
     "nicknameLabel": "先给自己起个名字",
     "nicknamePlaceholder": "3-12 个字符",
-    "fingerprintNotice": "在线登录会向游戏服务器上报浏览器指纹哈希，用于快速匹配反作弊。",
     "continue": "继续",
     "maxPlayers": "最多玩家数",
     "codeHint": "请输入 6 位房间码",
@@ -73,6 +72,20 @@
     "errorGeneric": "出错啦：{{message}}",
     "resume_match": "回到对局",
     "loading": "正在联系服务器..."
+  },
+  "privacy": {
+    "noticeTitle": "反作弊与使用须知",
+    "fingerprintInfo": "启用快速匹配后，浏览器会将匿名指纹哈希发送给游戏服务器，用于匹配反作弊。此过程不收集姓名、手机号或邮箱。",
+    "ageInfo": "本项目为非商业化爱好者复刻，建议 18 岁及以上玩家游玩。",
+    "changeInfo": "可随时在设置页更改选择或撤回同意。",
+    "accept": "同意并启用匹配",
+    "decline": "暂不启用（仅玩好友房）",
+    "switchLabel": "反作弊浏览器指纹",
+    "undecided": "尚未选择",
+    "withdrawInfo": "关闭后将停止后续采集与上报，仍可创建或加入好友房。",
+    "dataTitle": "隐私与数据说明",
+    "accountInfo": "服务器将哈希与匿名玩家账号关联，用于识别与被封禁账号共用设备的情况。",
+    "ageTitle": "适龄提示（18+）"
   },
   "matchmaking": {
     "title": "快速匹配",
@@ -122,7 +135,13 @@
     "deck": "牌库",
     "layers": "梦境层"
   },
+  "matchRules": {
+    "title": "规则选项",
+    "exCardsEnabled": "EX 移形换影",
+    "expansionEnabled": "扩展角色（格林射线 / 达尔文）"
+  },
   "localMatch": {
+    "backToSaved": "返回续玩",
     "title": "人机对战",
     "playerCount": "玩家人数",
     "humanPlusBot": "你 + {{count}} 个 AI",
@@ -217,7 +236,8 @@
   "settings": {
     "title": "设置",
     "appearance": "外观",
-    "theme": "主题",
+    "appearanceScope": "站点主题与装饰效果仅作用于非对局页面；对局牌桌固定使用暗色现代牌桌，『减少动效』全站生效。",
+    "theme": "站点主题",
     "nickname": "昵称",
     "avatar": "头像",
     "language": "语言",
@@ -226,13 +246,14 @@
     "audio": {
       "heading": "音效",
       "volume": "音量",
+      "matchMute": "对局音效静音",
       "muted": "静音",
       "on": "已静音",
       "off": "开启音效"
     }
   },
   "theme": {
-    "pick": "选择主题",
+    "pick": "选择主题（非对局页面）",
     "names": {
       "noir": "深眠影院",
       "blueprint": "筑梦蓝图",
@@ -267,11 +288,11 @@
       },
       "desat": {
         "name": "卡图降饱和",
-        "desc": "对局里的卡图压成单色调，点开详情仍是原图"
+        "desc": "在支持此效果的主题页面淡化卡图色彩"
       },
       "tint": {
         "name": "层级调色",
-        "desc": "按焦点层把强调色换成该层的电影调色"
+        "desc": "在支持此效果的主题页面按梦境层调整强调色"
       }
     }
   },
@@ -340,10 +361,13 @@
   },
   "match": {
     "reject": {
+      "stale_response": "局面刚刚更新，请确认当前状态后重试",
       "too_fast": "操作太快",
       "not_allowed": "现在不能这样做",
       "network": "网络不稳，操作未送达"
     },
+    "waiting_shooter": "等待射手 {{name}} 应答",
+    "waiting_gravity": "等待 {{name}} 挑牌",
     "waiting_others": "等待其他玩家应答",
     "waiting_master": "等待梦主应答",
     "waiting_auto": "这一步暂时无法操作，请稍候",
@@ -420,6 +444,7 @@
     "progress": "阅读进度"
   },
   "about": {
+    "intro": "盗梦都市（Inception City Online）是一款爱好者复刻的在线多人桌游。",
     "title": "关于",
     "copyright": "原版桌游《盗梦都市》版权归发行商所有"
   },
@@ -613,6 +638,7 @@
     "reason": {
       "usedUp": "本回合已用完（{{used}}/{{limit}}）",
       "usedUpGame": "本局已用完（{{used}}/{{limit}}）",
+      "maze": "受迷宫限制，此时无法发动",
       "noTarget": "没有可选的目标",
       "noTransitInDiscard": "弃牌堆里没有梦境穿梭剂",
       "noTransitInHand": "手里没有梦境穿梭剂",
@@ -886,6 +912,7 @@
       "noPeekTarget": "没有持有贿赂牌的盗梦者可以查看",
       "noHeartLock": "这一层的心锁已经是 0，没有可解的锁",
       "unlockLimit": "本回合解封次数已用尽，不能再用【解封】解锁",
+      "maze": "受迷宫限制，不能打出这张牌",
       "noNightmareTarget": "没有哪一层还盖着暗置的梦魇"
     },
     "wait": "等待"
@@ -937,12 +964,46 @@
     "aria": "解封响应",
     "title": "{{name}} 解封第 {{layer}} 层",
     "countdown": "{{seconds}}s 后自动放弃 · 可打出【解封】取消",
+    "locksLeft": "剩余心锁 {{count}}",
+    "vaultPublic": "已公开：{{content}}",
+    "vaultMemory": "你曾窥视：{{content}}",
+    "vaultKnown": "金库内容：{{content}}",
+    "vaultUnknown": "金库未查看",
+    "peekSeen": "已看：{{content}}",
+    "peekUnseen": "未查看",
     "noTimer": "可打出【解封】取消 · 否则解封生效",
     "noCard": "手中无【解封】，只能放弃",
     "play": "打出解封",
     "pass": "放弃"
   },
   "awaited": {
+    "shootSkill": {
+      "activate": "发动",
+      "pass": "不发动",
+      "scorpius": {
+        "title": "天蝎·毒针",
+        "body": "让 {{name}} 改掷两颗骰子，以差值作为结果（相同算 1 点）。"
+      },
+      "soulSculptor": {
+        "title": "灵雕师·雕琢",
+        "body": "{{name}} 的掷骰结果为 {{roll}}。可改用其手牌数（{{count}} 张）结算。"
+      },
+      "taurus": {
+        "title": "金牛·号角",
+        "body": "{{name}} 的掷骰结果为 {{roll}}。你可以再掷一颗，超过该点数就击杀目标。"
+      }
+    },
+    "handover": {
+      "title": "被击杀后交牌",
+      "body": "从你的手牌中选择 {{count}} 张交给 {{name}}。",
+      "open": "选择手牌",
+      "confirm": "确认交牌"
+    },
+    "nightmare": {
+      "title": "梦魇解封",
+      "choose": "选择梦魇效果",
+      "body": "第 {{layer}} 层翻开了【{{card}}】。"
+    },
     "aria": "待应答事项",
     "countdown": "{{seconds}} 秒后由系统代为处理",
     "playerLine": "{{name}}",

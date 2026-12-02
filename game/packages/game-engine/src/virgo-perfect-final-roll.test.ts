@@ -96,12 +96,21 @@ function scene(opts: {
 }
 
 function shoot(G: SetupState, shooter: string, ...rolls: number[]) {
-  const res = applyMoveSettled(
+  const random = fixedRandom(...rolls);
+  let res = applyMoveSettled(
     game,
     load(G),
     { playerID: shooter, move: 'playShoot', args: ['p2', SHOOT] },
-    { random: fixedRandom(...rolls) },
+    { random },
   );
+  if (res.ok && res.state.G.pendingShootSkillChoice) {
+    res = applyMoveSettled(
+      game,
+      res.state,
+      { playerID: shooter, move: 'respondShootSkillChoice', args: [true] },
+      { random },
+    );
+  }
   expect(res.ok).toBe(true);
   if (!res.ok) throw new Error('playShoot 被拒绝');
   return res.state;
@@ -167,6 +176,36 @@ describe('处女·完美 · 按最终结算点数判断', () => {
       6,
     );
     expect(miss.G.pendingVirgoChoice).toBeNull();
+  });
+
+  it('格林射线·信念使目标骰 -1（最低 1），处女以修正后的点数结算', () => {
+    const G = scene({ shooterID: 'p3', shooterCharacter: 'thief_green_ray' });
+    const six = shoot(G, 'p3', 6).G;
+    expect(six.lastShootRoll).toBe(6);
+    expect(six.pendingVirgoChoice).toBeNull();
+    for (const roll of [1, 2]) expect(shoot(G, 'p3', roll).G.players.p2!.isAlive).toBe(false);
+    const mazed = shoot(
+      { ...G, mazeState: { mazedPlayerID: 'p3', untilTurnNumber: 6 } },
+      'p3',
+      6,
+    ).G;
+    expect(mazed.pendingVirgoChoice?.virgoID).toBe('p1');
+  });
+
+  it('梦主或哈雷射击格林射线，目标的信念不叠加到 M4 或冲击', () => {
+    const targetCharacter = 'thief_green_ray';
+    const m4 = shoot(scene({ shooterID: 'pM', targetCharacter }), 'pM', 3).G;
+    expect(m4.pendingShootMove?.targetPlayerID).toBe('p2'); // M4：3 → 2
+    const haley = scene({ shooterID: 'p3', shooterCharacter: 'thief_haley', targetCharacter });
+    haley.players.p3!.successfulUnlocksThisTurn = 1;
+    const res = applyMoveSettled(
+      game,
+      load(haley),
+      { playerID: 'p3', move: 'playHaleyImpact', args: ['p2'] },
+      { random: fixedRandom(4) },
+    );
+    if (!res.ok) throw new Error('冲击被拒绝');
+    expect(res.state.G.pendingShootMove?.targetPlayerID).toBe('p2'); // 冲击：4 → 2
   });
 
   it('双鱼·游离躲开 SHOOT：没有掷骰，不凭残留的旧骰值触发', () => {

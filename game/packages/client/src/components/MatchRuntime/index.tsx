@@ -12,6 +12,7 @@ import type { MatchSource } from '../../match/matchSource';
 import { DesktopLayout } from './desktop/DesktopLayout';
 import { MatchFx } from './fx/MatchFx';
 import { MatchDialogs } from './MatchDialogs';
+import { MatchOutcomeSound } from './shared/MatchOutcome';
 import { DiceGatePanel } from './shared/DiceGatePanel';
 import { MobileLayout } from './mobile/MobileLayout';
 import { useMatchController } from './useMatchController';
@@ -31,7 +32,8 @@ export function MatchRuntime({ source, topRight, onRestart }: MatchRuntimeProps)
   const controller = useMatchController(source);
   const boardHandle = useBoardModel(controller);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
-  const playback = useFxPlayer(source.events);
+  const playback = useFxPlayer(source.events, source.kind === 'fixture');
+  const viewerFaction = controller.view?.players[controller.viewerSeat]?.faction;
   const topTools = (
     <>
       {topRight}
@@ -62,6 +64,11 @@ export function MatchRuntime({ source, topRight, onRestart }: MatchRuntimeProps)
                 controller={controller}
                 topRight={topTools}
                 onRestart={onRestart}
+              />
+            )}
+            {controller.winner && (
+              <MatchOutcomeSound
+                viewerWon={viewerFaction ? viewerFaction === controller.winner : null}
               />
             )}
             <DiceGatePanel controller={controller} />

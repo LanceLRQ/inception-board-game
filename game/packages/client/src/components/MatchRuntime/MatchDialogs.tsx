@@ -33,7 +33,7 @@ interface MatchDialogsProps {
 export function MatchDialogs({ controller }: MatchDialogsProps) {
   const { t } = useTranslation();
   const { view, viewerSeat, viewerLayer, makeMove, nicknameOf } = controller;
-  const { play, gravity, chess, graft, revive, masterMove, tour } = controller;
+  const { play, gravity, graft, revive, masterMove, tour } = controller;
   const { decree } = play;
 
   return (
@@ -70,6 +70,7 @@ export function MatchDialogs({ controller }: MatchDialogsProps) {
       <TargetPlayerPickerDialog
         onOpenCard={controller.preview.open}
         pending={play.targetPlayerPending}
+        mazedPlayerID={view?.mazeState?.mazedPlayerID ?? null}
         viewerPlayerID={viewerSeat}
         viewerLayer={viewerLayer}
         players={view?.players ?? {}}
@@ -143,6 +144,7 @@ export function MatchDialogs({ controller }: MatchDialogsProps) {
       {/* 出牌时选目标层（穿梭剂 / 梦境窥视 / 梦魇解封 等） */}
       <TargetLayerPickerDialog
         pending={play.targetLayerPending}
+        view={view}
         viewerLayer={viewerLayer}
         validLayers={play.targetLayerChoices ? [...play.targetLayerChoices] : null}
         cardNameOf={(cardId) => getCardName(cardId)}
@@ -181,6 +183,7 @@ export function MatchDialogs({ controller }: MatchDialogsProps) {
       {/* 黑天鹅·纷飞：抽牌阶段把全部手牌分给其他盗梦者 */}
       <BlackSwanTourDialog
         open={tour.open}
+        deadlineSeconds={controller.turn.deadlineSeconds}
         hand={tour.hand}
         recipients={tour.recipients}
         active={tour.active}
@@ -201,14 +204,14 @@ export function MatchDialogs({ controller }: MatchDialogsProps) {
       />
 
       {/* 棋局·易位（梦主专属） */}
-      <ChessTransposeDialog
-        open={chess.open}
-        vaults={chess.vaults}
-        pickedIndices={chess.picked}
-        onToggle={chess.toggle}
-        onConfirm={() => void chess.confirm()}
-        onCancel={() => chess.cancel()}
-      />
+      {view?.pendingChessTranspose && viewerSeat === view.dreamMasterID && (
+        <ChessTransposeDialog
+          key={`${view.turnNumber}-${view.pendingChessTranspose.openerID}-${view.pendingChessTranspose.layer}`}
+          openingLayer={view.pendingChessTranspose.layer}
+          vaults={view.vaults}
+          onRespond={(...layers) => void makeMove('respondChessTranspose', layers)}
+        />
+      )}
 
       {/* 万有引力 · 多目标选择 */}
       <GravityTargetPickerDialog
@@ -221,7 +224,7 @@ export function MatchDialogs({ controller }: MatchDialogsProps) {
         onCancel={() => gravity.cancel()}
       />
 
-      {/* 万有引力 · 池挑选（人类 bonder） */}
+      {/* 万有引力 · 池挑选（当前座位） */}
       <GravityPoolPickerDialog
         open={gravity.pool.open}
         pool={gravity.pool.cards}

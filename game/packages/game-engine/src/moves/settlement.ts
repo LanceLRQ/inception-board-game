@@ -5,6 +5,7 @@ import {
   applyHarborTsunami,
   applyInterpreterForeshadow,
   canImperialPickFromPool,
+  canChessTranspose,
   harborTsunamiTargets,
   inPoolBribeIndexes,
   isOutwardThief,
@@ -122,6 +123,19 @@ export function settleVaultOpened(
   after: SetupState,
   unlockerID: string | null = null,
 ): SetupState {
+  // docs/manual/06-dream-master.md 棋局：只发布心锁归零，原金库保持盖住直到梦主答复。
+  const opened = after.vaults.find((v, i) => v.isOpened && !before.vaults[i]?.isOpened);
+  if (opened?.openedBy && canChessTranspose(before)) {
+    return {
+      ...after,
+      vaults: before.vaults,
+      pendingChessTranspose: {
+        layer: opened.layer,
+        openerID: opened.openedBy,
+        fromUnlock: unlockerID !== null,
+      },
+    };
+  }
   const coinVaultLayer = findJustOpenedCoinVault(before.vaults, after.vaults)?.layer ?? null;
   const tail = {
     roundsLeft: countJustOpened(before.vaults, after.vaults),
@@ -129,6 +143,22 @@ export function settleVaultOpened(
     unlockerID,
   };
   return openTsunamiGate(after, tail) ?? finishVaultOpened(after, coinVaultLayer, unlockerID);
+}
+
+/** docs/manual/06-dream-master.md 棋局：翻开易位后的同层金库，继续原打开者的结算。 */
+export function openVaultAfterTranspose(G: SetupState): SetupState {
+  const { layer, openerID, fromUnlock } = G.pendingChessTranspose!;
+  const vault = G.vaults.find((v) => v.layer === layer)!;
+  const next = {
+    ...G,
+    pendingChessTranspose: null,
+    vaults: G.vaults.map((v) => (v === vault ? { ...v, isOpened: true, openedBy: openerID } : v)),
+  };
+  return finishVaultOpened(
+    next,
+    vault.contentType === 'coin' ? layer : null,
+    fromUnlock ? openerID : null,
+  );
 }
 
 // --- 内部 helper：解封成功完整副作用链 ---

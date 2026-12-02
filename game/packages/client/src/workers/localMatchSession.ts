@@ -4,9 +4,10 @@
 // 不含 Comlink、定时器与 DOM，Worker 只负责调度与日志。
 // 状态由引擎包的对局运行器驱动；Bot 的决策来自 @icgame/bot。
 
+import type { MatchRuleSelection } from '@/lib/matchRules';
 import {
   DICE_ROLL_TIMEOUT_MS,
-  DRAW_TIMEOUT_MS,
+  getDrawTimeoutMs,
   listAwaiting,
   InceptionCityGame,
   viewMatch,
@@ -62,7 +63,7 @@ export interface StepResult {
   waiting?: boolean;
 }
 
-export interface LocalMatchSessionOptions {
+export interface LocalMatchSessionOptions extends Partial<MatchRuleSelection> {
   playerCount: number;
   seed: string;
   /** 真人玩家 ID，默认是本地真人座位 */
@@ -86,7 +87,7 @@ export interface LocalMatchSessionOptions {
 
 /**
  * 校验并迁移存档里的引擎状态；不是合法快照时抛错。
- * 存档的引擎状态结构版本是否匹配由存档层先行检查，这里再经引擎自带的迁移与形状校验兜一道。
+ * 存档层先排除未来版本，这里由引擎迁移并校验完整状态。
  */
 export function restoreMatchState(raw: unknown): MatchState<SetupState> {
   return matchFromSnapshot<SetupState>(raw, game);
@@ -144,7 +145,11 @@ export class LocalMatchSession {
       options.restoredState ??
       createMatch(game, {
         numPlayers: options.playerCount,
-        setupData: { rngSeed: options.seed },
+        setupData: {
+          rngSeed: options.seed,
+          exCardsEnabled: options.exCardsEnabled,
+          expansionEnabled: options.expansionEnabled,
+        },
         seed: options.seed,
       });
   }
@@ -197,7 +202,11 @@ export class LocalMatchSession {
   private waitingForAries(): boolean {
     const { G } = this.state;
     const aries = G.pendingAriesChoice;
-    if (aries === null || aries.ariesID !== this.humanPlayerID) {
+    if (
+      aries === null ||
+      aries.ariesID !== this.humanPlayerID ||
+      listAwaiting(G).some((item) => item.blocking)
+    ) {
       this.ariesWait = null;
       return false;
     }
@@ -233,7 +242,7 @@ export class LocalMatchSession {
       listAwaiting(G).some((item) => item.blocking)
     )
       return null;
-    return this.lastAppliedAt + DRAW_TIMEOUT_MS;
+    return this.lastAppliedAt + getDrawTimeoutMs(G);
   }
 
   /** 执行一步自动行动 */

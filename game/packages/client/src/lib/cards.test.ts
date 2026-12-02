@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ACTION_CARDS } from '@icgame/shared';
 import { isCardForPlayMove } from '@icgame/game-engine';
+import { CARD_SUMMARIES } from './cardSummaries';
 import { actionMoveFor, getCharacterSkillSummary } from './cards';
 
 describe('actionMoveFor', () => {
@@ -50,4 +51,9 @@ describe('getCharacterSkillSummary · 双面角色', () => {
     expect(b).not.toBeNull();
     expect(b?.skills.map((s) => s.name)).toEqual([backSkill]);
   });
+});
+
+it('桌面摘要与行动牌目录逐张对应，每张只有一句', () => {
+  expect(Object.keys(CARD_SUMMARIES).sort()).toEqual(ACTION_CARDS.map((card) => card.id).sort());
+  for (const summary of Object.values(CARD_SUMMARIES)) expect(summary).toMatch(/^[^。]+。$/);
 });

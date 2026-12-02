@@ -1,6 +1,7 @@
 // 梦主技能（含梦主身份判断）
 // 对照：docs/manual/06-dream-master.md
 
+import { isMazeSkillDisabled, isMazeTargetImmune } from '../maze.js';
 import type { SetupState, PlayerSetup } from '../../setup.js';
 import {
   drawCards,
@@ -110,6 +111,17 @@ export const CHESS_SKILL_ID = 'dm_chess.skill_0';
 const CHESS_MAX_USES = 2;
 const CHESS_WORLD_PEEK_DRAW = 2;
 
+/** docs/manual/06-dream-master.md 棋局。易位仅在将要开库时提出。 */
+export function canChessTranspose(state: SetupState): boolean {
+  const master = state.players[state.dreamMasterID];
+  return (
+    master?.characterId === 'dm_chess' &&
+    !isMazeSkillDisabled(state, master.id) &&
+    canUseSkill(master, CHESS_SKILL_ID, 'perGameLimitN', CHESS_MAX_USES) &&
+    state.vaults.filter((v) => !v.isOpened).length >= 2
+  );
+}
+
 /** 棋局技能：交换两个金库位置 */
 export function applyChessTranspose(
   state: SetupState,
@@ -175,10 +187,11 @@ export const HARBOR_TSUNAMI_SKILL_ID = 'dm_harbor.skill_0';
  */
 export function harborTsunamiTargets(state: SetupState): string[] {
   const mid = findMasterID(state);
-  if (!mid || state.players[mid]?.characterId !== 'dm_harbor') return [];
+  if (!mid || isMazeSkillDisabled(state, mid) || state.players[mid]?.characterId !== 'dm_harbor')
+    return [];
   return state.playerOrder.filter((pid) => {
     const p = state.players[pid];
-    return p && isOutwardThief(state, pid) && p.isAlive;
+    return p && isOutwardThief(state, pid) && p.isAlive && !isMazeTargetImmune(state, pid);
   });
 }
 
@@ -221,6 +234,7 @@ export function checkHarborWin(state: SetupState): boolean {
  * 对照：docs/manual/06-dream-master.md 盛夏「每拥有1张未派发的贿赂牌则多抽牌1张」
  */
 export function getMidsummerExtraDraws(state: SetupState): number {
+  if (isMazeSkillDisabled(state, state.dreamMasterID)) return 0;
   if (getMasterCharacterID(state) !== 'dm_midsummer') return 0;
   return (state.bribePool ?? []).filter((b) => b.status === 'inPool').length;
 }
@@ -243,6 +257,7 @@ export function applyBlackHoleReverse(
   state: SetupState,
   originalHeartLocks: Record<number, number>,
 ): SetupState {
+  if (isMazeSkillDisabled(state, state.dreamMasterID)) return state;
   if (getMasterCharacterID(state) !== 'dm_black_hole') return state;
 
   let s = state;
@@ -293,7 +308,11 @@ export function isBlackHoleWorldActive(state: SetupState): boolean {
  * 对照：docs/manual/03-game-flow.md:26-28
  */
 export function canMakeSuccessfulUnlock(state: SetupState, player: PlayerSetup): boolean {
-  if (isCapricornusRhythmActive(player) || isAquariusUnlimitedActive(player)) return true;
+  if (
+    !isMazeSkillDisabled(state, player.id) &&
+    (isCapricornusRhythmActive(player) || isAquariusUnlimitedActive(player))
+  )
+    return true;
   const used =
     player.successfulUnlocksThisTurn +
     (player.skillUsedThisTurn[HEART_LOCK_REDUCED_BY_SKILL_KEY] ?? 0);
@@ -372,6 +391,7 @@ export function applySaturnDecree(
   countered: { userID: string; cardId: CardID },
 ): SetupState | null {
   const master = state.players[masterID];
+  if (isMazeSkillDisabled(state, masterID)) return null;
   if (!master || master.characterId !== 'dm_saturn_territory') return null;
   if (!master.isAlive) return null;
   if (!master.hand.includes(discardCardId)) return null;
@@ -414,6 +434,7 @@ export function canImperialPickFromPool(
   poolIndex: number,
 ): boolean {
   const master = state.players[masterID];
+  if (isMazeSkillDisabled(state, masterID)) return false;
   if (!master || master.characterId !== 'dm_imperial_city') return false;
   if (!master.isAlive) return false;
   const bribe = state.bribePool[poolIndex];
@@ -429,7 +450,9 @@ export function canImperialPickBribe(
 ): boolean {
   const target = state.players[targetID];
   if (!target || !target.isAlive || !isOutwardThief(state, targetID)) return false;
-  return canImperialPickFromPool(state, masterID, poolIndex);
+  return (
+    !isMazeTargetImmune(state, targetID) && canImperialPickFromPool(state, masterID, poolIndex)
+  );
 }
 
 // === 密道 · 传送 ===
@@ -524,21 +547,21 @@ export function applyPlutoBurning(
 
   // 前置检查：必须存在至少 1 名手牌<2 的存活盗梦者（manual §30 "不产生效果的技能不能无故启动"）
   // 对照：docs/manual/06-dream-master.md 冥王星·地狱 详述
-  const preTargets = state.playerOrder.filter((pid) => {
+  const targets = state.playerOrder.filter((pid) => {
     const p = state.players[pid];
-    return p && p.isAlive && isOutwardThief(state, pid) && p.hand.length < PLUTO_DRAW_THRESHOLD;
+    return (
+      p?.isAlive &&
+      isOutwardThief(state, pid) &&
+      !isMazeTargetImmune(state, pid) &&
+      p.hand.length < PLUTO_DRAW_THRESHOLD
+    );
   });
-  if (preTargets.length === 0) return null;
+  if (targets.length === 0) return null;
 
   // 弃 1
   // 发动次数无限制（docs/manual/06-dream-master.md 冥王星·地狱 详述），受上面的前置检查约束
   let s = discardCard(state, masterID, discardCardId);
 
-  // 所有手牌<2 的存活盗梦者抽 2（再次快照防止中途状态漂移）
-  const targets = s.playerOrder.filter((pid) => {
-    const p = s.players[pid];
-    return p && p.isAlive && isOutwardThief(s, pid) && p.hand.length < PLUTO_DRAW_THRESHOLD;
-  });
   for (const pid of targets) {
     s = drawCards(s, pid, PLUTO_DRAW_AMOUNT);
   }
@@ -586,7 +609,7 @@ export function applyMercuryReverse(
   targetPlayerID: string,
 ): SetupState | null {
   const masterID = state.dreamMasterID;
-  if (targetPlayerID !== masterID) return null;
+  if (targetPlayerID !== masterID || isMazeSkillDisabled(state, masterID)) return null;
 
   const master = state.players[masterID];
   if (!master || !master.isAlive) return null;

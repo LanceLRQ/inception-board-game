@@ -1,5 +1,6 @@
 // 本地人机对局来源：Worker 的创建、定时取状态与发 move 都收在这里
 
+import type { MatchRuleSelection } from '@/lib/matchRules';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Comlink from 'comlink';
 import type { MatchViewState, SeatInfo } from '@icgame/game-engine';
@@ -173,7 +174,7 @@ export function createLocalSourceController(api: LocalMatchApi): LocalSourceCont
   };
 }
 
-export interface UseLocalMatchSourceOptions {
+export interface UseLocalMatchSourceOptions extends Partial<MatchRuleSelection> {
   playerCount: number;
   matchId?: string;
   /** 递增后丢弃当前对局，重新建一局 */
@@ -203,6 +204,8 @@ export function useLocalMatchSource({
   seed,
   botPlaysCards,
   botStepMs,
+  exCardsEnabled,
+  expansionEnabled,
 }: UseLocalMatchSourceOptions): MatchSource {
   const [source, setSource] = useState<MatchSource | null>(null);
   const fallbackRef = useRef(onResumeFallback);
@@ -219,7 +222,15 @@ export function useLocalMatchSource({
     const off = controller.subscribe(() => setSource(controller.getSnapshot()));
 
     void api
-      .createLocalMatch(playerCount, matchId, { persist, resume, seed, botPlaysCards, botStepMs })
+      .createLocalMatch(playerCount, matchId, {
+        persist,
+        resume,
+        seed,
+        botPlaysCards,
+        botStepMs,
+        exCardsEnabled,
+        expansionEnabled,
+      })
       .then((result) => {
         if (result.fellBack) {
           logger.warn('game', 'saved match unavailable, started a new one');
@@ -238,7 +249,18 @@ export function useLocalMatchSource({
       off();
       worker.terminate();
     };
-  }, [playerCount, matchId, restartKey, persist, resume, seed, botPlaysCards, botStepMs]);
+  }, [
+    playerCount,
+    matchId,
+    restartKey,
+    persist,
+    resume,
+    seed,
+    botPlaysCards,
+    botStepMs,
+    exCardsEnabled,
+    expansionEnabled,
+  ]);
 
   // 本地来源的座位表没有账号信息：本人座位用身份里的头像，其余座位由界面按座位推导
   const identityAvatar = useIdentityStore((s) =>

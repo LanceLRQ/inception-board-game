@@ -176,7 +176,7 @@ describe('筑梦师 · 迷宫（mazeState）', () => {
     expectMoveOk(r);
     expect(r.mazeState).toEqual({
       mazedPlayerID: 'p2',
-      untilTurnNumber: s.turnNumber + s.playerOrder.length,
+      untilTurnNumber: s.turnNumber + 1,
     });
     expect(r.deck.discardPile).toContain('action_shoot');
     expect(r.players.p1!.hand).toEqual(['action_unlock']);
@@ -225,7 +225,8 @@ describe('筑梦师 · 迷宫（mazeState）', () => {
     s = setHand(s, 'p1', ['action_shoot', 'action_shoot'] as CardID[]);
     const r1 = callMove(s, 'playArchitectMaze', ['action_shoot' as CardID, 'p2']);
     expectMoveOk(r1);
-    const r2 = callMove(r1, 'playArchitectMaze', ['action_shoot' as CardID, 'p2']);
+    expect(callMove(r1, 'playArchitectMaze', ['action_shoot', 'p2'])).toBe('INVALID_MOVE');
+    const r2 = callMove(r1, 'playArchitectMaze', ['action_shoot' as CardID, 'pM']);
     expectMoveOk(r2);
     expect(r2.players.p1!.hand).toEqual([]);
     // 代价仍在：没有 SHOOT 类牌就不能再发动

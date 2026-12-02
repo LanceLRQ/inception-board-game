@@ -14,7 +14,13 @@ import type { SetupState } from '@icgame/game-engine/setup';
 import { buildFixtureMatch } from '../../match/fixtures/buildScenario';
 import type { FixtureScenarioId } from '../../match/fixtures/scenarios';
 import { computeMasterBribeInspectState } from '../MasterBribeInspectBanner/logic';
-import { bribeHolderIds, buildPlayArgs, pendingPlayFor } from './controllerDerive';
+import {
+  bribeHolderIds,
+  buildPlayArgs,
+  gravityCurrentPicker,
+  pendingPlayFor,
+} from './controllerDerive';
+import { awaitingNotice, awaitedSeatIDs } from './awaitingNotice';
 import {
   EMPTY_DRAFT,
   awaitedActions,
@@ -500,5 +506,173 @@ describe('达尔文·淘汰：界面构造的放回命令经真实引擎', () =>
     expect(next).not.toBeNull();
     expect(next.G.deck.cards.slice(0, 2)).toEqual([hand[hand.length - 1], hand[0]]);
     expect(next.G.players[viewer]!.hand).toHaveLength(hand.length - 2);
+  });
+});
+
+describe('应答人的视图、按钮和实际行动权', () => {
+  function own(state: MatchState<SetupState>, seat: string) {
+    const view = viewMatch(game, state, seat).G as MatchView;
+    const model = awaitedResponse(view, seat);
+    expect(model?.mine).toBe(true);
+    return model as MineAwaited;
+  }
+
+  it('万有引力跨过末座，两位真人按座位轮流挑；每次其余人只能等待当前玩家', () => {
+    const { state: start, viewer } = sceneOf('thief-pending-gravity');
+    let state = start;
+    const waiting = sceneOf('thief-pending-gravity-wait');
+    expect(waiting.state).toEqual(state);
+    const last = state.G.playerOrder.at(-1)!;
+    expect(waiting.viewer).toBe(last);
+    expect(viewer).toBe(state.G.playerOrder[0]);
+    const initial = state.G.pendingGravity!;
+    expect(initial.pickOrder).toEqual([last, viewer]);
+    const humanSeats = [viewer, last];
+    for (let n = 0; n < initial.pool.length; n++) {
+      const picker = humanSeats[n % 2]!;
+      for (const seat of state.G.playerOrder) {
+        const view = viewMatch(game, state, seat).G as MatchView;
+        expect(gravityCurrentPicker(view.pendingGravity)).toBe(picker);
+        expect(awaitedSeatIDs(view, seat)).toEqual([picker]);
+        expect(awaitingNotice(view, seat)).toEqual(
+          seat === picker
+            ? { mine: true, hasOwnUi: true }
+            : {
+                mine: false,
+                waitingFor: { action: 'gravity', name: view.players[picker]!.nickname },
+              },
+        );
+        if (seat !== picker)
+          expect(
+            apply(state, seat, 'resolveGravityPick', [view.pendingGravity!.pool[0]]),
+          ).toBeNull();
+      }
+      state = apply(state, picker, 'resolveGravityPick', [state.G.pendingGravity!.pool[0]])!;
+    }
+    expect(state.G.pendingGravity).toBeNull();
+  });
+
+  it.each(['scorpius', 'taurus', 'soul-sculptor'] as const)(
+    '射手在 %s 窗口可以发动或不发动',
+    (kind) => {
+      const { state, viewer } = sceneOf(`thief-pending-${kind}`);
+      const model = own(state, viewer);
+      expect(model).toMatchObject({ kind: 'shoot-skill', roll: kind === 'scorpius' ? null : 4 });
+      const target = state.G.pendingShootSkillChoice!.targetPlayerID;
+      const other = viewMatch(game, state, target).G as MatchView;
+      expect(other.pendingShootSkillChoice!.kind).toBeNull();
+      expect(awaitingNotice(other, target)).toEqual({
+        mine: false,
+        waitingFor: { action: 'shooter', name: other.players[viewer]!.nickname },
+      });
+      expect(awaitedResponse(other, target)).toEqual({ mine: false });
+      expect(apply(state, target, 'respondShootSkillChoice', [true])).toBeNull();
+      for (const button of awaitedActions(model)) {
+        if (button.effect.type !== 'move') throw new Error('技能应答应直接发动作');
+        expect(
+          apply(state, viewer, button.effect.move, [...button.effect.args])!.G
+            .pendingShootSkillChoice,
+        ).toBeNull();
+      }
+    },
+  );
+
+  it('受害者依手牌位置交出同名牌，白羊/处女须等交牌结束', () => {
+    const { state: base, viewer } = sceneOf('thief-pending-kill-handover');
+    const killer = base.G.pendingKillHandover!.killerID;
+    const state = {
+      ...base,
+      G: {
+        ...base.G,
+        pendingAriesChoice: { ariesID: killer, victimID: viewer, victimLayer: 2 as const },
+        pendingVirgoChoice: { virgoID: killer, shooterID: killer, triggerRoll: 6 },
+      },
+    };
+    const other = viewMatch(game, state, killer).G as MatchView;
+    expect(other.players[viewer]!.hand).toBeNull();
+    expect(awaitedResponse(other, killer)).toEqual({ mine: false });
+    expect(awaitedSeatIDs(other, killer)).toEqual([viewer]);
+    const model = own(state, viewer);
+    expect(model).toMatchObject({ kind: 'kill-handover', count: 2 });
+    expect(
+      sheetCommand(model, 'kill-handover', { ...EMPTY_DRAFT, returnPicks: [0, 0] }),
+    ).toBeNull();
+    const command = sheetCommand(model, 'kill-handover', { ...EMPTY_DRAFT, returnPicks: [0, 4] })!;
+    expect(command.args).toEqual([['action_shoot', 'action_shoot']]);
+    expect(apply(state, killer, command.move, [...command.args])).toBeNull();
+    const after = apply(state, viewer, command.move, [...command.args])!;
+    expect(after.G.pendingKillHandover).toBeNull();
+    expect(own(after, killer).kind).toBe('virgo');
+    expect(after.G.pendingAriesChoice).toEqual(state.G.pendingAriesChoice);
+  });
+
+  it.each(['echo', 'plague'] as const)('非梦主发动 %s 时，参数表单只给梦主', (kind) => {
+    const { state, viewer } = sceneOf(`master-pending-nightmare-${kind}`);
+    const pending = state.G.pendingNightmareParams!;
+    const other = viewMatch(game, state, pending.activatorID).G as MatchView;
+    expect(awaitedResponse(other, pending.activatorID)).toEqual({ mine: false });
+    const model = own(state, viewer);
+    expect(model).toMatchObject({ kind: 'nightmare-params', params: kind });
+    const command = sheetCommand(model, 'nightmare-params', {
+      ...EMPTY_DRAFT,
+      echoLayer: 2,
+      echoAction: 'add',
+    })!;
+    expect(apply(state, pending.activatorID, command.move, [...command.args])).toBeNull();
+    expect(
+      apply(state, viewer, command.move, [...command.args])!.G.pendingNightmareParams,
+    ).toBeNull();
+  });
+
+  it.each(['thief', 'master'] as const)('%s 发动回音萦绕或弃掉，附加参数只由梦主提交', (role) => {
+    const { state, viewer } = sceneOf(`${role}-pending-nightmare-unlock`);
+    const model = own(state, viewer);
+    const [activate, discard] = awaitedActions(model);
+    expect(discard!.effect).toEqual({
+      type: 'move',
+      move: 'respondNightmareUnlock',
+      args: ['discard'],
+    });
+    expect(
+      apply(state, viewer, 'respondNightmareUnlock', ['discard'])!.G.pendingNightmareUnlock,
+    ).toBeNull();
+    if (role === 'thief') {
+      expect(activate!.effect).toEqual({
+        type: 'move',
+        move: 'respondNightmareUnlock',
+        args: ['activate'],
+      });
+      const after = apply(state, viewer, 'respondNightmareUnlock', ['activate'])!;
+      expect(own(after, state.G.dreamMasterID)).toMatchObject({
+        kind: 'nightmare-params',
+        params: 'echo',
+      });
+    } else {
+      expect(activate!.effect).toEqual({ type: 'sheet', sheet: 'nightmare-params' });
+      const command = sheetCommand(model, 'nightmare-params', {
+        ...EMPTY_DRAFT,
+        echoLayer: 3,
+        echoAction: 'restore',
+      })!;
+      const after = apply(state, viewer, command.move, [...command.args])!;
+      expect(after.G.pendingNightmareUnlock).toBeNull();
+      expect(after.G.pendingNightmareParams).toBeNull();
+    }
+  });
+
+  it('棋局只由梦主选择另一层或跳过，均继续打开原目标层', () => {
+    const { state, viewer } = sceneOf('master-chess');
+    const { openerID, layer } = state.G.pendingChessTranspose!;
+    expect(awaitingNotice(viewMatch(game, state, openerID).G as MatchView, openerID)).toEqual({
+      mine: false,
+      master: true,
+    });
+    const target = state.G.vaults.find((v) => !v.isOpened && v.layer !== layer)!.layer;
+    for (const args of [[], [layer, target]]) {
+      expect(apply(state, openerID, 'respondChessTranspose', args)).toBeNull();
+      const after = apply(state, viewer, 'respondChessTranspose', args)!;
+      expect(after.G.pendingChessTranspose).toBeNull();
+      expect(after.G.vaults.find((v) => v.layer === layer)!.isOpened).toBe(true);
+    }
   });
 });

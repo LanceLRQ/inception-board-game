@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   InceptionCityGame,
+  type MatchView,
   eventsFor,
   parseClientMatchMessage,
   viewMatch,
@@ -71,12 +72,12 @@ interface Harness {
   steps: StepOutput[];
 }
 
-async function makeMatch(): Promise<Harness> {
+async function makeMatch(store = new InMemoryMatchStore()): Promise<Harness> {
   const timers = new FakeTimers();
   const steps: StepOutput[] = [];
   const bot = new BotManager({ now: timers.now });
   const svc = new MatchService({
-    store: new InMemoryMatchStore(),
+    store,
     archive: new InMemoryMatchArchive(),
     bot,
     timing,
@@ -272,6 +273,47 @@ describe('state and step messages', () => {
     const snap = snapshotFor(room, '0', []);
     expect(snap.view).toEqual(viewMatch(InceptionCityGame, room.current(), '0'));
     expect(snap.deadlineAt).toBe(room.deadlineAt());
+  });
+
+  it('确认窥视后重新挂载房间，重连的首帧与补取的快照只返回本人记忆', async () => {
+    const store = new InMemoryMatchStore();
+    const h = await makeMatch(store);
+    await runUntilStep(h);
+    const id = 'room-1';
+    h.svc.shutdown();
+    const saved = (await store.load(id))!;
+    const G = saved.state.G;
+    const peeker = G.dreamMasterID === '0' ? '2' : '0';
+    const layer = 2;
+    G.pendingPeekDecision = { peekerID: peeker, targetLayer: layer };
+    await store.create(saved);
+    await h.svc.restoreAll();
+    const room = h.svc.get(id)!;
+    expect(
+      await room.submit(G.dreamMasterID, {
+        move: 'masterPeekBribeDecision',
+        args: [false],
+        intentId: 'decide',
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      await room.submit(peeker, { move: 'peekerAcknowledge', args: [], intentId: 'ack' }),
+    ).toMatchObject({ ok: true });
+    const known = { [layer]: G.vaults.find((v) => v.layer === layer)!.contentType };
+    expect((await store.load(id))!.state.G.peekedVaultsByPlayer).toEqual({ [peeker]: known });
+
+    h.svc.shutdown();
+    expect((await h.svc.restoreAll()).restored).toBe(1);
+    const restored = h.svc.get(id)!;
+    for (const seat of G.playerOrder) {
+      const view = stateMessage(restored, seat, []).view.G as MatchView;
+      expect(view.peekReveal).toBeNull();
+      expect(view.knownVaults).toEqual(seat === peeker ? known : {});
+      expect(view).not.toHaveProperty('peekedVaultsByPlayer');
+      if (seat !== G.dreamMasterID)
+        expect(view.vaults.find((v) => v.layer === layer)?.contentType).toBeNull();
+      expect(snapshotFor(restored, seat, []).view.G).toEqual(view);
+    }
   });
 
   it('快照里带距截止的剩余毫秒，与服务端时钟的绝对值无关', async () => {

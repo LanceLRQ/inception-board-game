@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { CardID } from '@icgame/shared';
-import { SCORPIUS_SKILL_ID } from '../engine/skills.js';
 import type { SetupState } from '../setup.js';
 import { createTestState, makePlayer } from '../testing/fixtures.js';
 import type { BGIORandom } from './common.js';
@@ -106,7 +105,7 @@ describe('SHOOT 掷骰与修正链', () => {
         'action_shoot',
         SHOOT_FACES,
         makeRandom([4]),
-        true,
+        { terroristPenalty: true },
       );
       expect(r.state.lastShootRoll).toBe(4);
       expect(r.settledRoll).toBe(3);
@@ -120,7 +119,7 @@ describe('SHOOT 掷骰与修正链', () => {
         'action_shoot',
         SHOOT_FACES,
         makeRandom([1]),
-        true,
+        { terroristPenalty: true },
       );
       expect(r.settledRoll).toBe(1);
       expect(r.result).toBe('kill');
@@ -155,111 +154,38 @@ describe('SHOOT 掷骰与修正链', () => {
     });
   });
 
-  describe('灵雕师·雕琢', () => {
-    it('should use the target hand size as the roll but still draw one die', () => {
+  it('天蝎声明毒针后，两颗骰子的差作为点数', () => {
+    const random = makeRandom([5, 2]);
+    const r = rollShootOutcome(
+      baseState('thief_scorpius'),
+      'p1',
+      'p2',
+      'action_shoot',
+      SHOOT_FACES,
+      random,
+      { scorpius: true },
+    );
+    expect(r.settledRoll).toBe(3);
+    expect(r.result).toBe('move');
+    expect(random.drawn()).toBe(2);
+  });
+
+  it.each(['thief_soul_sculptor', 'thief_scorpius', 'thief_taurus'])(
+    '%s 未声明时只掷目标骰，点数不被角色替换',
+    (character) => {
       const random = makeRandom([6]);
       const r = rollShootOutcome(
-        baseState('thief_soul_sculptor'),
+        baseState(character),
         'p1',
         'p2',
         'action_shoot',
         SHOOT_FACES,
         random,
       );
-      // p2 手牌 3 张 → 点数 3 → 移动；骰子仍被抽一次，原始值照常展示
-      expect(r.settledRoll).toBe(3);
-      expect(r.result).toBe('move');
-      expect(r.state.lastShootRoll).toBe(6);
+      expect(r.settledRoll).toBe(6);
       expect(random.drawn()).toBe(1);
-    });
-  });
-
-  describe('天蝎·毒针', () => {
-    it('should roll a second die, use the difference and mark the skill used', () => {
-      const random = makeRandom([5, 2]);
-      const r = rollShootOutcome(
-        baseState('thief_scorpius'),
-        'p1',
-        'p2',
-        'action_shoot',
-        SHOOT_FACES,
-        random,
-      );
-      expect(r.settledRoll).toBe(3);
-      expect(r.result).toBe('move');
-      expect(random.drawn()).toBe(2);
-      expect(r.state.players.p1!.skillUsedThisTurn[SCORPIUS_SKILL_ID]).toBe(1);
-    });
-
-    it('should treat an equal pair as 1', () => {
-      const r = rollShootOutcome(
-        baseState('thief_scorpius'),
-        'p1',
-        'p2',
-        'action_shoot',
-        SHOOT_FACES,
-        makeRandom([4, 4]),
-      );
-      expect(r.settledRoll).toBe(1);
-      expect(r.result).toBe('kill');
-    });
-  });
-
-  describe('金牛·号角', () => {
-    it('should roll the second die only when the first roll is not a kill', () => {
-      const random = makeRandom([1]);
-      const r = rollShootOutcome(
-        baseState('thief_taurus'),
-        'p1',
-        'p2',
-        'action_shoot',
-        SHOOT_FACES,
-        random,
-      );
-      expect(r.result).toBe('kill');
-      expect(random.drawn()).toBe(1);
-    });
-
-    it('should turn a move into a kill when the own roll is higher', () => {
-      const random = makeRandom([3, 5]);
-      const r = rollShootOutcome(
-        baseState('thief_taurus'),
-        'p1',
-        'p2',
-        'action_shoot',
-        SHOOT_FACES,
-        random,
-      );
-      expect(r.result).toBe('kill');
-      expect(random.drawn()).toBe(2);
-    });
-
-    it('should keep the original result when the own roll is not higher', () => {
-      const r = rollShootOutcome(
-        baseState('thief_taurus'),
-        'p1',
-        'p2',
-        'action_shoot',
-        SHOOT_FACES,
-        makeRandom([3, 3]),
-      );
-      expect(r.result).toBe('move');
-    });
-
-    it('should not apply to 刺客之王', () => {
-      const random = makeRandom([3]);
-      const r = rollShootOutcome(
-        baseState('thief_taurus'),
-        'p1',
-        'p2',
-        'action_shoot_assassin',
-        { deathFaces: [1, 2], moveFaces: [3, 4, 5] },
-        random,
-      );
-      expect(r.result).toBe('move');
-      expect(random.drawn()).toBe(1);
-    });
-  });
+    },
+  );
 
   describe('木星·雷霆', () => {
     it('should kill when the dream master rolls below its own layer', () => {

@@ -4,11 +4,12 @@
 // 登记「第 N 个参数应当是什么」，由包装层（settleGate.ts）在进入 move 之前统一校验：
 // 类型不对或取值越界的一律按非法 move 处理，状态原样不动。
 //
-// 只判断「类型与取值范围」：玩家 id 必须是对局里的玩家，牌 id 必须是字符串，层号必须是 0-4 的整数……
+// 判断「类型与取值范围」与玩家目标是否免疫：玩家 id 必须是对局里的玩家，牌 id 必须是字符串，层号必须是 0-4 的整数……
 // 规则层面的合法性（这张牌能不能打、目标合不合法）仍由各 move 自己判断。
 // 多出的参数不参与校验，move 本体也不会读它们，直接忽略。
 // 没有在表里登记的 move 视同没有参数；表与 move 名单的对应关系由测试保证。
 
+import { isMazeTargetImmune } from './maze.js';
 import type { SetupState } from '../setup.js';
 
 /** 单个参数的校验：值、当前对局状态、整组参数（条件型参数要看前面的参数） */
@@ -24,7 +25,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const player: ArgCheck = (v, G) => typeof v === 'string' && G.playerOrder.includes(v);
+const player = (v: unknown, G: SetupState): v is string =>
+  typeof v === 'string' && G.playerOrder.includes(v);
+
+// 行动牌和角色技能指定的玩家必须能受到影响。梦魇参数仍使用普通 player。
+const targetPlayer: ArgCheck = (v, G) => player(v, G) && !isMazeTargetImmune(G, v);
 
 function isId(v: unknown): v is string {
   return typeof v === 'string' && v.length <= MAX_ID_LENGTH;
@@ -43,8 +48,12 @@ const bool: ArgCheck = (v) => typeof v === 'boolean';
 
 const cardList: ArgCheck = (v) => Array.isArray(v) && v.length <= MAX_CARD_LIST && v.every(isId);
 
-const playerList: ArgCheck = (v, G) =>
-  Array.isArray(v) && v.length <= G.playerOrder.length && v.every((item) => player(item, G, []));
+const listOfPlayers =
+  (check: ArgCheck): ArgCheck =>
+  (v, G, args) =>
+    Array.isArray(v) && v.length <= G.playerOrder.length && v.every((item) => check(item, G, args));
+const playerList = listOfPlayers(player);
+const targetList = listOfPlayers(targetPlayer);
 
 const oneOf =
   (...allowed: readonly (string | number)[]): ArgCheck =>
@@ -70,12 +79,12 @@ const indexOf =
     typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < length(G);
 
 /** 对象：每个值都满足 item，键必须是对局里的玩家 */
-const recordByPlayer =
+const recordByTarget =
   (item: ArgCheck): ArgCheck =>
   (v, G, args) =>
     isRecord(v) &&
     Object.keys(v).length <= G.playerOrder.length &&
-    Object.entries(v).every(([key, value]) => player(key, G, args) && item(value, G, args));
+    Object.entries(v).every(([key, value]) => targetPlayer(key, G, args) && item(value, G, args));
 
 /** 梦魇效果的附加参数：只认已知的键，其余键不会被读取 */
 const nightmareParams: ArgCheck = optional(
@@ -96,7 +105,7 @@ const vaultDecisionParams: ArgCheck = optional(
 
 const virgoParams: ArgCheck = optional(
   (v, G, args) =>
-    isRecord(v) && optional(player)(v.targetID, G, args) && optional(layer)(v.layer, G, args),
+    isRecord(v) && optional(targetPlayer)(v.targetID, G, args) && optional(layer)(v.layer, G, args),
 );
 
 const shootExtras = [optional(card), optional(bool)] as const;
@@ -123,61 +132,65 @@ export const MOVE_ARG_SPECS: Readonly<Record<string, readonly ArgCheck[]>> = {
 
   // 玩家 / 牌 / 层
   doDraw: [optional(count)],
-  playBlackSwanTour: [recordByPlayer(cardList)],
+  playBlackSwanTour: [recordByTarget(cardList)],
   respondBlackHoleLevy: [card],
   rollDice: [],
   useBlackHoleAbsorb: [layer],
-  useImperialCityWorldShoot: [player],
-  playRevive: [nullable(player), cardList],
-  useVenusMirrorWorld: [player, cardList],
-  playShoot: [player, card, ...shootExtras],
-  playShootSudger: [player, card, optional(card)],
+  useImperialCityWorldShoot: [targetPlayer],
+  playRevive: [nullable(targetPlayer), cardList],
+  useVenusMirrorWorld: [targetPlayer, cardList],
+  playShoot: [targetPlayer, card, ...shootExtras],
+  playShootSudger: [targetPlayer, card, optional(card)],
   resolveSudgerPick: [oneOf('A', 'B')],
   playNightmareUnlock: [card, layer],
   masterDiscardNightmare: [layer],
   masterActivateNightmare: [layer, nightmareParams],
-  playShift: [card, player],
+  playShift: [card, targetPlayer],
   playShootDreamTransit: [
     card,
     oneOf('shoot', 'transit'),
-    (v, G, args) => (args[1] === 'shoot' ? player(v, G, args) : layer(v, G, args)),
+    (v, G, args) => (args[1] === 'shoot' ? targetPlayer(v, G, args) : layer(v, G, args)),
     optional(card),
   ],
-  playShootAssassin: [player, card, optional(card)],
-  playShootDrill: [player, card, optional(card)],
-  playShootBurst: [player, card, optional(card)],
+  playShootAssassin: [targetPlayer, card, optional(card)],
+  playShootDrill: [targetPlayer, card, optional(card)],
+  playShootBurst: [targetPlayer, card, optional(card)],
   resolveShootMove: [layer],
-  playGreenRayArrest: [card, optional(player), optional(layer)],
+  playGreenRayArrest: [card, optional(targetPlayer), optional(layer)],
   dreamMasterMove: [layer],
   playUnlock: [card],
-  playHaleyImpact: [player],
+  playHaleyImpact: [targetPlayer],
   playDreamTransit: [card, layer],
-  playKick: [card, player],
-  playTelekinesis: [card, player],
+  playKick: [card, targetPlayer],
+  playTelekinesis: [card, targetPlayer],
   playPeek: [card, layer],
   masterPeekBribeDecision: [bool, optional(indexOf((G) => G.bribePool.length))],
   masterVaultDecision: [oneOf('bribe', 'nightmare', 'discard'), vaultDecisionParams],
-  playPeekMaster: [card, player],
-  playSecretPassageTeleport: [player, card],
+  playPeekMaster: [card, targetPlayer],
+  playSecretPassageTeleport: [targetPlayer, card],
   useVenusDouble: [cardList],
-  useUranusPower: [player, layer],
+  useUranusPower: [targetPlayer, layer],
   usePlutoBurning: [card],
-  useFortressColdness: [player],
+  useFortressColdness: [targetPlayer],
   useMarsKill: [layer, nightmareParams],
   useSaturnFreeMove: [layer],
   useSagittariusHeartLock: [layer, oneOf(-1, 1)],
   useMarsBattlefield: [card, card, card],
-  useChessTranspose: [indexOf((G) => G.vaults.length), indexOf((G) => G.vaults.length)],
+  respondChessTranspose: [optional(layer), optional(layer)],
+  respondNightmareUnlock: [oneOf('activate', 'discard'), nightmareParams],
+  resolveNightmareParams: [(v, G, args) => isRecord(v) && nightmareParams(v, G, args)],
+  respondKillHandover: [cardList],
+  respondShootSkillChoice: [bool],
   playGraft: [card],
   resolveGraft: [cardList],
-  playGravity: [card, playerList],
+  playGravity: [card, targetList],
   resolveGravityPick: [card],
-  playResonance: [card, player],
+  playResonance: [card, targetPlayer],
   playTimeStorm: [card],
   playCreation: [card],
-  playLunaEclipse: [cardList, player],
-  playLunaFullMoon: [cardList, playerList],
-  playPiscesBlessing: [nullable(player)],
+  playLunaEclipse: [cardList, targetPlayer],
+  playLunaFullMoon: [cardList, targetList],
+  playPiscesBlessing: [nullable(targetPlayer)],
   playAriesStardustActivate: [nightmareParams],
   respondTerroristDiscard: [card],
   respondVirgoPerfect: [oneOf('revive', 'draw_two', 'teleport', 'skip'), virgoParams],
@@ -186,20 +199,20 @@ export const MOVE_ARG_SPECS: Readonly<Record<string, readonly ArgCheck[]>> = {
   respondDarwinReturn: [cardList],
   respondAthenaWit: [nullable(card)],
   respondSaturnDecree: [nullable(card)],
-  playForgerExchangeSingle: [player, card],
-  playLibraBalance: [player],
+  playForgerExchangeSingle: [targetPlayer, card],
+  playLibraBalance: [targetPlayer],
   resolveLibraSplit: [cardList, cardList],
   resolveLibraPick: [oneOf('pile1', 'pile2')],
-  playArchitectMaze: [card, player],
-  playApolloWorship: [player],
+  playArchitectMaze: [card, targetPlayer],
+  playApolloWorship: [targetPlayer],
   playMartyrSacrifice: [oneOf('increase', 'decrease')],
-  playAthenaAwe: [cardList, player],
+  playAthenaAwe: [cardList, targetPlayer],
   playChemistRefine: [card],
   playAquariusCoherence: [card],
-  playChemistInject: [player, layer],
+  playChemistInject: [targetPlayer, layer],
   playLordOfWarBlackMarket: [cardList, card],
-  playPaprikSalvation: [card, player],
-  playTouristAssist: [player],
+  playPaprikSalvation: [card, targetPlayer],
+  playTouristAssist: [targetPlayer],
   doDiscard: [cardList],
   useSpaceQueenStashTop: [card],
 };

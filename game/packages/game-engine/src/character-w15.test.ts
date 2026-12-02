@@ -189,10 +189,20 @@ describe('露娜 · 月蚀（thief_luna）', () => {
   });
 
   it('move 接入：playLunaEclipse', () => {
-    const s = setupLunaScenario();
+    const s = setHand(setupLunaScenario(), 'p2', [
+      'action_kick',
+      'action_shoot',
+      'action_unlock',
+    ] as CardID[]);
     const r = callMove(s, 'playLunaEclipse', [['action_shoot', 'action_shoot'] as CardID[], 'p2']);
     expectMoveOk(r);
     expect(r.players.p2!.isAlive).toBe(false);
+    expect(r.pendingKillHandover).toEqual({ killerID: 'p1', victimID: 'p2', count: 2 });
+    const paid = callMove(r, 'respondKillHandover', [['action_unlock', 'action_shoot']], {
+      currentPlayer: 'p2',
+    });
+    expectMoveOk(paid);
+    expect(paid.players.p2!.hand).toEqual(['action_kick']);
   });
 });
 

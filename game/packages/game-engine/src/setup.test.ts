@@ -233,6 +233,44 @@ describe('setup', () => {
       expect(s.expansionEnabled).toBe(true);
     });
 
+    it.each([false, true])(
+      'EX 开关仅控制移形换影，与扩展开关独立（扩展 %s）',
+      (expansionEnabled) => {
+        const options = { rngSeed: 'house-rules', expansionEnabled };
+        const setup = (exCardsEnabled?: boolean) =>
+          InceptionCityGame.setup({ ctx: { numPlayers: 5 } }, { ...options, exCardsEnabled });
+        expect(setup().deck.cards).not.toContain('action_shift');
+        expect(setup(false).deck.cards).not.toContain('action_shift');
+        expect(setup(true).deck.cards.filter((id) => id === 'action_shift')).toHaveLength(5);
+      },
+    );
+
+    it.each([false, true])('按扩展开关筛选随机角色池（扩展 %s）', (expansionEnabled) => {
+      const G = InceptionCityGame.setup(
+        { ctx: { numPlayers: 5 } },
+        { rngSeed: 'roles', expansionEnabled },
+      );
+      const candidates: string[] = [];
+      InceptionCityGame.phases.setup.moves.completeSetup.move({
+        G,
+        playerID: '0',
+        ctx: { currentPlayer: '0', numPlayers: 5, playOrder: G.playerOrder, playOrderPos: 0 },
+        random: {
+          Die: () => 1,
+          D6: () => 1,
+          Shuffle: <T>(pool: T[]) => {
+            candidates.push(...pool.map(String));
+            return pool;
+          },
+        },
+        events: { endTurn() {}, endPhase() {} },
+      });
+      for (const id of ['thief_green_ray', 'thief_darwin']) {
+        expect(candidates.includes(id)).toBe(expansionEnabled);
+      }
+      expect(candidates).toContain('thief_architect');
+    });
+
     it('initializes bribe pool and deck with action cards', () => {
       const s = createInitialState({
         playerCount: 4,

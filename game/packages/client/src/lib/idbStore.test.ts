@@ -6,6 +6,10 @@ vi.mock('./logger', () => ({
   logger: { flow: vi.fn(), warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
 
+import { CURRENT_SCHEMA_VERSION } from '@icgame/game-engine';
+import { createMatchPersistence, startLocalMatch } from '../workers/localMatchPersistence';
+import { LocalMatchSession } from '../workers/localMatchSession';
+import { createLocalMatchSaves } from './localMatchSave';
 import { createMemoryStore, openKeyValueStore } from './idbStore';
 
 type AnyHandler = ((event?: unknown) => void) | null;
@@ -129,6 +133,52 @@ describe('openKeyValueStore', () => {
     expect(await store.get('b')).toBeUndefined();
     expect(await store.get('c')).toBe(3);
     store.close();
+  });
+
+  it('重新打开 IndexedDB 连接后，Worker 仅恢复本座位确认过的窥视结果', async () => {
+    const factory = new FakeFactory() as unknown as IDBFactory;
+    const first = (await openKeyValueStore({ ...OPTS, factory }))!;
+    const session = new LocalMatchSession({
+      playerCount: 4,
+      seed: 'local-peek-1',
+      botPlaysCards: false,
+    });
+    // 等开局、再等梦主对窥视的贿赂决定。
+    const runBotsUntil = (ready: () => boolean) => {
+      for (let n = 0; n < 100; n++) {
+        if (ready()) return;
+        session.step();
+      }
+      throw new Error('未到预期局面');
+    };
+    runBotsUntil(
+      () => session.view().ctx.currentPlayer === '0' && session.view().G.turnPhase === 'draw',
+    );
+    expect(session.humanMove('doDraw', []).ok).toBe(true);
+    expect(session.humanMove('playPeek', ['action_dream_peek', 2]).ok).toBe(true);
+    runBotsUntil(() => session.view().G.peekReveal?.peekerID === '0');
+    expect(session.humanMove('peekerAcknowledge', []).ok).toBe(true);
+    const options = { engineSchema: CURRENT_SCHEMA_VERSION };
+    const log = { flow: vi.fn(), warn: vi.fn() };
+    const writer = createMatchPersistence(createLocalMatchSaves(first, options), 4, log);
+    writer.onChange(session, () => true);
+    await writer.idle();
+    first.close();
+
+    const reopened = (await openKeyValueStore({ ...OPTS, factory }))!;
+    const saves = createLocalMatchSaves(reopened, options);
+    const restored = await startLocalMatch(
+      { playerCount: 4, persist: true, resume: true },
+      saves,
+      log,
+    );
+    expect(restored.resumed).toBe(true);
+    const view = restored.session.view().G;
+    expect(view.peekReveal).toBeNull();
+    expect(view.knownVaults).toEqual({ 2: 'secret' });
+    expect(view.vaults.every((v) => v.contentType === null)).toBe(true);
+    expect(await saves.readMeta()).not.toHaveProperty('knownVaults');
+    reopened.close();
   });
 
   it('首次创建触发升级回调（旧版本为 0），同版本再次打开不触发', async () => {

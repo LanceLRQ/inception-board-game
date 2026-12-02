@@ -8,6 +8,8 @@
 //   - mute 时不播放；volume 范围 [0, 1]
 //   - prefers-reduced-motion 时保留音效（仅动画降级）
 
+import { logger } from '@/lib/logger';
+
 export type SoundKey = 'dice-start' | 'dice-land' | 'victory' | 'defeat';
 
 export const SOUND_CATALOG: Readonly<Record<SoundKey, string>> = {
@@ -62,7 +64,7 @@ export class AudioManager {
     } = {},
   ) {
     this.factory = opts.factory ?? defaultFactory;
-    this.warnFn = opts.warn ?? ((msg, err) => console.warn('[audio]', msg, err ?? ''));
+    this.warnFn = opts.warn ?? ((msg, err) => logger.warn('audio', msg, err));
   }
 
   /** 懒加载：返回缓存实例；首次会构造 */

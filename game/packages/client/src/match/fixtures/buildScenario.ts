@@ -12,6 +12,7 @@ import {
   applyMove,
   createMatch,
   sendToLimbo,
+  killPlayer as killBy,
   viewMatch,
   type GameDef,
   type MatchState,
@@ -44,7 +45,7 @@ const MASTER_LAYER: Layer = 3;
  * 免得开局随机到的梦主（例如棋局）在轮到本人时自动弹出技能选择，盖住整个界面。
  */
 const PLAIN_MASTER = 'dm_neptune_ocean' as CardID;
-/** 棋局场景里的梦主：行动阶段会自动弹出易位弹窗 */
+/** 棋局场景里的梦主：开库前询问是否易位 */
 const CHESS_MASTER = 'dm_chess' as CardID;
 
 const cards = (...ids: string[]): CardID[] => ids as CardID[];
@@ -57,7 +58,7 @@ export interface FixtureScenario {
   readonly seat: string;
   /** 本人座位看到的视图（引擎过滤后的结果） */
   readonly view: MatchViewState;
-  /** 座位表：除本人外都显示为 Bot，都在线 */
+  /** 座位表：除本人外都显示为 Bot（万有引力的挑牌双方都是真人座位），都在线 */
   readonly seats: SeatInfo[];
 }
 
@@ -400,6 +401,7 @@ const SATURN_MASTER = 'dm_saturn_territory' as CardID;
 
 const isMasterScenario = (id: FixtureScenarioId): boolean =>
   SKILL_SCENES[id]?.viewer === 'master' ||
+  id.startsWith('master-pending-nightmare-') ||
   id === 'master' ||
   id === 'master-pending' ||
   id === 'master-pending-saturn' ||
@@ -451,6 +453,10 @@ const RESPONSE_SPECS: Partial<Record<FixtureScenarioId, ResponseSpec>> = {
   // 对方对本人打出 SHOOT：引擎停在掷骰闸门上，轮到本人掷
   'thief-pending-dice': { viewerCharacter: 'thief_dream_interpreter', turnOwner: 'other' },
   // 港口·海啸：存活的盗梦者各掷 1 颗，本人已掷，等其他人
+  'thief-pending-scorpius': { viewerCharacter: 'thief_scorpius', turnOwner: 'viewer' },
+  'thief-pending-soul-sculptor': { viewerCharacter: 'thief_soul_sculptor', turnOwner: 'viewer' },
+  'thief-pending-taurus': { viewerCharacter: 'thief_taurus', turnOwner: 'viewer' },
+  'thief-pending-kill-handover': { viewerCharacter: 'thief_dream_interpreter', turnOwner: 'other' },
   'thief-pending-dice-wait': { viewerCharacter: 'thief_dream_interpreter', turnOwner: 'other' },
 };
 
@@ -606,6 +612,8 @@ export function buildFixtureMatch(
         isOpened: id === 'tabletop-outcome' && vault.contentType === 'secret',
         openedBy: id === 'tabletop-outcome' && vault.contentType === 'secret' ? viewer : null,
       })),
+      peekedVaultsByPlayer:
+        id === 'tabletop-peeked' ? { [viewer]: { 3: vaults[0]!.contentType } } : {},
       peekReveal:
         id === 'tabletop-peeked' ? { peekerID: viewer, revealKind: 'vault', vaultLayer: 3 } : null,
     };
@@ -639,17 +647,24 @@ export function buildFixtureMatch(
     }
     return { state, viewer };
   }
-  const viewer = isMasterScenario(id) ? master : thieves[0]!;
+  const gravity = id === 'thief-pending-gravity' || id === 'thief-pending-gravity-wait';
+  const chess = id === 'master-chess' || id === 'thief-pending-chess';
+  const last = base.G.playerOrder.at(-1)!;
+  const first = base.G.playerOrder[0]!;
+  const viewer = gravity ? first : isMasterScenario(id) ? master : thieves[0]!;
   const response = RESPONSE_SPECS[id];
   const skillScene = SKILL_SCENES[id];
   // 待应答场景里由第二名盗梦者当回合主人；其余场景轮到本人
-  const actor =
-    isPendingScenario(id) ||
-    isSaturnScenario(id) ||
-    response?.turnOwner === 'other' ||
-    skillScene?.turnOwner === 'other'
-      ? thieves[1]!
-      : viewer;
+  const actor = gravity
+    ? last
+    : chess || id === 'master-pending-nightmare-echo' || id === 'master-pending-nightmare-plague'
+      ? thieves[0]!
+      : isPendingScenario(id) ||
+          isSaturnScenario(id) ||
+          response?.turnOwner === 'other' ||
+          skillScene?.turnOwner === 'other'
+        ? thieves[1]!
+        : viewer;
 
   // 发牌：先给指定的牌，再给其余人摸牌；他们的牌张数各不相同
   let G = base.G;
@@ -663,6 +678,10 @@ export function buildFixtureMatch(
         ? cards('action_kick', 'action_dream_peek', UNLOCK_CARD)
         : cards('action_shoot', UNLOCK_CARD, 'action_dream_transit', 'action_kick'),
   );
+  if (gravity) G = dealSpecific(G, actor, cards('action_gravity'));
+  if (id.includes('pending-nightmare-'))
+    G = dealSpecific(G, actor, cards('action_nightmare_unlock'));
+  if (id === 'thief-pending-kill-handover') G = dealSpecific(G, viewer, cards('action_shoot'));
   if (isDiscardScenario(id)) G = dealTop(G, viewer, DISCARD_EXTRA_CARDS);
   if (actor !== viewer) G = dealSpecific(G, actor, cards(UNLOCK_CARD, 'action_kick'));
   // 对方要打出 SHOOT 的场景：给回合主人一张 SHOOT
@@ -696,7 +715,7 @@ export function buildFixtureMatch(
         characterId: (skillScene?.viewer === 'master'
           ? skillScene.character
           : (skillScene?.masterCharacter ??
-            (id === 'master-chess'
+            (chess
               ? CHESS_MASTER
               : isSaturnScenario(id)
                 ? SATURN_MASTER
@@ -704,6 +723,13 @@ export function buildFixtureMatch(
       },
     },
   };
+  if (
+    id === 'thief-pending-scorpius' ||
+    id === 'thief-pending-soul-sculptor' ||
+    id === 'thief-pending-taurus'
+  ) {
+    G = assignCharacter(G, thieves[1]!, 'thief_dream_interpreter');
+  }
   if (response) G = assignCharacter(G, viewer, response.viewerCharacter);
   if (skillScene) {
     if (skillScene.viewer === 'thief') G = assignCharacter(G, viewer, skillScene.character);
@@ -716,6 +742,7 @@ export function buildFixtureMatch(
   }
   // 梦境窥视效果②走查：一名盗梦者持有贿赂牌
   if (id === 'master-bribe') G = giveBribe(G, thieves[1]!);
+  if (id === 'thief-pending-dice') G = assignCharacter(G, actor, 'thief_apollo');
   if (id === 'thief-pending-terrorist') G = assignCharacter(G, actor, 'thief_terrorist');
   if (id === 'thief-pending-libra-split') G = assignCharacter(G, actor, 'thief_libra');
   if (id === 'thief-pending-levy') {
@@ -750,6 +777,72 @@ export function buildFixtureMatch(
   const other = thieves[1]!;
   const lastThief = thieves[thieves.length - 1]!;
   switch (id) {
+    case 'thief-pending-gravity':
+    case 'thief-pending-gravity-wait': {
+      // 末座发动并先取一张，再轮到首座，两种视角停在同一步。
+      state = mustApply(state, last, 'playGravity', ['action_gravity', [first]]);
+      state = mustApply(state, last, 'resolveGravityPick', [state.G.pendingGravity!.pool[0]]);
+      break;
+    }
+    case 'thief-pending-nightmare-unlock':
+    case 'master-pending-nightmare-unlock':
+    case 'master-pending-nightmare-echo':
+    case 'master-pending-nightmare-plague': {
+      const nightmare =
+        id === 'master-pending-nightmare-plague' ? 'nightmare_plague' : 'nightmare_echo';
+      state = { ...state, G: placeNightmare(state.G, VAULT_LAYER, nightmare as CardID) };
+      state = mustApply(state, actor, 'playNightmareUnlock', [
+        'action_nightmare_unlock',
+        VAULT_LAYER,
+      ]);
+      if (id === 'master-pending-nightmare-echo' || id === 'master-pending-nightmare-plague') {
+        state = mustApply(state, actor, 'respondNightmareUnlock', ['activate']);
+      }
+      break;
+    }
+    case 'master-chess':
+    case 'thief-pending-chess':
+      state = {
+        ...state,
+        G: {
+          ...state.G,
+          layers: {
+            ...state.G.layers,
+            [VAULT_LAYER]: { ...state.G.layers[VAULT_LAYER]!, heartLockValue: 0 },
+          },
+          pendingChessTranspose: { layer: VAULT_LAYER, openerID: actor, fromUnlock: true },
+        },
+      };
+      break;
+    case 'thief-pending-kill-handover':
+      state = { ...state, G: killBy(state.G, viewer, actor) };
+      break;
+    case 'thief-pending-scorpius':
+      state = mustApply(state, viewer, 'playShoot', [other, 'action_shoot']);
+      break;
+    case 'thief-pending-soul-sculptor':
+    case 'thief-pending-taurus': {
+      state = mustApply(state, viewer, 'playShoot', [other, 'action_shoot']);
+      // 固定为未致死的 4 点，所有人数都能看到掷后发动技能的窗口。
+      const resume = state.G.pendingDiceRoll?.resume;
+      if (resume?.purpose !== 'shoot') throw new Error('固定场景缺少 SHOOT 掷骰');
+      state = {
+        ...state,
+        G: {
+          ...state.G,
+          pendingDiceRoll: null,
+          lastShootRoll: 4,
+          pendingShootSkillChoice: {
+            kind: id === 'thief-pending-taurus' ? 'taurus' : 'soulSculptor',
+            shooterID: viewer,
+            targetPlayerID: other,
+            roll: 4,
+            resume,
+          },
+        },
+      };
+      break;
+    }
     case 'thief-pending-shoot':
     case 'thief-pending-terrorist':
       state = mustApply(state, actor, 'playShoot', [viewer, 'action_shoot']);
@@ -866,7 +959,7 @@ export function buildFixtureMatch(
     default:
       break;
   }
-  return { state, viewer };
+  return { state, viewer: id === 'thief-pending-gravity-wait' ? last : viewer };
 }
 
 /** 视图里取玩家昵称；取不到就退回座位号 */
@@ -885,7 +978,9 @@ export function buildFixtureScenario(
   const seats: SeatInfo[] = view.ctx.playOrder.map((seat) => ({
     seat,
     nickname: nicknameIn(view, seat),
-    isBot: seat !== viewer,
+    isBot: state.G.pendingGravity
+      ? !state.G.pendingGravity.pickOrder.includes(seat)
+      : seat !== viewer,
     connected: true,
     takenOver: false,
   }));

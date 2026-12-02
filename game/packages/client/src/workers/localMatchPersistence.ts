@@ -3,6 +3,7 @@
 // 纯逻辑，不含 Worker / Comlink / DOM；存档后端由 LocalMatchSaves 注入。
 // 完整的引擎状态只在这里和 Worker 之间流动，界面线程拿不到。
 
+import type { MatchRuleSelection } from '@/lib/matchRules';
 import { LocalMatchSession, buildMatchSeed, type SessionView } from './localMatchSession.js';
 import { LOCAL_HUMAN_SEAT } from './localSeat.js';
 import type { LocalMatchSaves } from '../lib/localMatchSave.js';
@@ -14,7 +15,7 @@ export interface PersistenceLog {
   warn(msg: string, ctx?: unknown): void;
 }
 
-export interface StartLocalMatchRequest {
+export interface StartLocalMatchRequest extends Partial<MatchRuleSelection> {
   playerCount: number;
   matchID?: string;
   /** 是否把这局存档（/local 页为 true；好友房的本地模式为 false） */
@@ -37,7 +38,7 @@ export interface StartLocalMatchResult {
   fellBack: boolean;
 }
 
-/** 建局：要求恢复就先试存档，不行就开新局；开新局且需要存档时先清掉旧存档 */
+/** 建局：要求恢复就先试存档，不行就开新局；需要存档的新局成功创建后才清掉旧存档 */
 export async function startLocalMatch(
   request: StartLocalMatchRequest,
   saves: LocalMatchSaves,
@@ -69,17 +70,18 @@ export async function startLocalMatch(
       }
     }
     fellBack = true;
-  } else if (request.persist) {
-    await saves.clear();
   }
 
   const session = new LocalMatchSession({
     playerCount: request.playerCount,
+    exCardsEnabled: request.exCardsEnabled,
+    expansionEnabled: request.expansionEnabled,
     seed: request.seed ?? buildMatchSeed(request.matchID, now()),
     humanPlayerID: LOCAL_HUMAN_SEAT,
     botPlaysCards: request.botPlaysCards,
     botStepMs: request.botStepMs,
   });
+  if (!request.resume && request.persist) await saves.clear();
   return { session, resumed: false, fellBack };
 }
 

@@ -6,7 +6,7 @@ import type { SetupState } from '@icgame/game-engine/setup';
 import type { MatchState } from '@icgame/game-engine/runner';
 import {
   DICE_ROLL_TIMEOUT_MS,
-  DRAW_TIMEOUT_MS,
+  getDrawTimeoutMs,
   RESPONSE_WINDOW_TIMEOUT_MS,
   listAwaiting,
 } from '@icgame/game-engine';
@@ -40,6 +40,10 @@ function hasBlockingPending(G: SetupState): boolean {
   return listAwaiting(G).some((item) => item.blocking && item.field !== 'pendingResponseWindow');
 }
 
+export function responseWindowDuration(timeoutMs: number, timing: TimingConfig): number {
+  return Math.min(timeoutMs, timing.responseTimeoutCapMs ?? Infinity);
+}
+
 /**
  * 截止时长：响应窗口用窗口自己的，土星·律令的应答窗口用与解封响应窗口同一档（受同一个上限约束；
  * 土星局里每张牌都要等一次，不能用 45 秒的待结算时限）；掷骰闸门单独一档，从闸门打开起算、
@@ -49,25 +53,27 @@ function deadlineMs(
   state: MatchState<SetupState>,
   timing: TimingConfig,
   diceElapsedMs: number,
+  responseElapsedMs: number,
 ): number {
   const window = state.G.pendingResponseWindow;
-  if (window) return Math.min(window.timeoutMs, timing.responseTimeoutCapMs ?? Infinity);
+  if (window)
+    return Math.max(0, responseWindowDuration(window.timeoutMs, timing) - responseElapsedMs);
   if (state.G.pendingDiceRoll) {
     const limit = Math.min(DICE_ROLL_TIMEOUT_MS, timing.responseTimeoutCapMs ?? Infinity);
     return Math.max(0, limit - diceElapsedMs);
   }
   if (state.G.pendingSaturnDecree) {
-    return Math.min(RESPONSE_WINDOW_TIMEOUT_MS, timing.responseTimeoutCapMs ?? Infinity);
+    return responseWindowDuration(RESPONSE_WINDOW_TIMEOUT_MS, timing);
   }
   if (hasBlockingPending(state.G)) return timing.pendingTimeoutMs;
-  if (state.G.turnPhase === 'draw') return DRAW_TIMEOUT_MS;
+  if (state.G.turnPhase === 'draw') return getDrawTimeoutMs(state.G);
   return timing.turnTimeoutMs;
 }
 
 /**
  * policySeats：按 Bot 策略在出牌阶段打行动牌的座位，只应是真正的 Bot 座位。
  * 托管中的真人座位不列入（它们只是代为推进，不替真人出牌）；缺省不列任何座位。
- * diceElapsedMs：当前掷骰闸门已经开了多久（没有闸门时不用）。
+ * diceElapsedMs / responseElapsedMs：当前掷骰闸门 / 响应窗口已开启的毫秒数。
  */
 export function planNext(
   state: MatchState<SetupState>,
@@ -75,14 +81,27 @@ export function planNext(
   timing: TimingConfig,
   policySeats: readonly string[] = [],
   diceElapsedMs = 0,
+  responseElapsedMs = 0,
 ): NextSchedule {
   if (state.ctx.gameover !== undefined) return { kind: 'none' };
+  const responseRemaining = state.G.pendingResponseWindow
+    ? deadlineMs(state, timing, diceElapsedMs, responseElapsedMs)
+    : null;
+  if (responseRemaining === 0) return { kind: 'deadline', delayMs: 0 };
   const action = nextAutoAction(state, {
     humanPlayerIDs: humanSeats,
     policySeatIDs: policySeats,
   });
-  if (action !== null) return { kind: 'auto', action, delayMs: timing.botStepDelayMs };
-  return { kind: 'deadline', delayMs: deadlineMs(state, timing, diceElapsedMs) };
+  if (action !== null)
+    return {
+      kind: 'auto',
+      action,
+      delayMs: Math.min(timing.botStepDelayMs, responseRemaining ?? Infinity),
+    };
+  return {
+    kind: 'deadline',
+    delayMs: responseRemaining ?? deadlineMs(state, timing, diceElapsedMs, responseElapsedMs),
+  };
 }
 
 /** 截止时间到了：以所有座位都自动为前提取一步，只推进流程、不替任何座位打行动牌；取不到返回 null */

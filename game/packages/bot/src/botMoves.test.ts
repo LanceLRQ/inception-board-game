@@ -221,7 +221,7 @@ describe('pickBotMove', () => {
 describe('defaultArgsFor', () => {
   it('doDiscard returns exactly the overflow count from the front of the hand', () => {
     const hand = cards(HAND_LIMIT + 2);
-    const G = makeState({}, { '1': hand });
+    const G = makeState({ turnPhase: 'discard' }, { '1': hand });
     expect(defaultArgsFor('doDiscard', G, '1')).toEqual([hand.slice(0, 2)]);
     const noOverflow = makeState({}, { '1': cards(3) });
     expect(defaultArgsFor('doDiscard', noOverflow, '1')).toEqual([[]]);
@@ -290,7 +290,8 @@ describe('defaultArgsFor', () => {
       { pendingLibra: { bonderPlayerID: '2', targetPlayerID: '3', split: null } },
       { '2': ['b0', 'b1'], '3': ['t0', 't1', 't2', 't3', 't4'] },
     );
-    expect(defaultArgsFor('resolveLibraSplit', G, '2')).toEqual([
+    expect(defaultArgsFor('resolveLibraSplit', G, '2')).toEqual([[], []]);
+    expect(defaultArgsFor('resolveLibraSplit', G, '3')).toEqual([
       ['t0', 't2', 't4'],
       ['t1', 't3'],
     ]);

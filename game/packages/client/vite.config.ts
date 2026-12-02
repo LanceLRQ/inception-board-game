@@ -93,7 +93,7 @@ export default defineConfig({
             },
           },
         ],
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}', 'sfx/*.mp3'],
         // 「庄周梦蝶」的楷体样式（按字符集分片的 @font-face 声明）只在用到这个主题时才取，不进预缓存
         // 卡图也不进预缓存（见上面的运行时缓存规则）
         globIgnores: ['**/lxgwwenkai*.css', 'cards/**'],

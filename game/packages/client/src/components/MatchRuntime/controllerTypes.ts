@@ -12,7 +12,6 @@ import type { ReportTarget } from './reportTargets';
 import type { ActiveSkillContext, ActiveSkillDescriptor } from '../../lib/activeSkills';
 import type { PlayRole } from '../../lib/cards';
 import type { NightmareParamDraft } from '../../lib/nightmareParams';
-import type { ChessVaultInfo } from '../ChessTransposeDialog';
 import type { GravityTargetOption } from '../GravityTargetPickerDialog';
 import type { AwaitingNotice } from './awaitingNotice';
 import type { DockEntryKind, EntryReason } from './model/dockEntries';
@@ -83,6 +82,7 @@ export interface TurnModel {
   /** 当前行动座位 */
   readonly currentSeat: string;
   readonly isMine: boolean;
+  readonly actionsBlocked: boolean;
   /** 别人回合的文案（i18n 键 + 参数） */
   readonly otherTurn: { readonly key: string; readonly params: Record<string, string> };
   /** 服务端截止时间的剩余秒数；没有截止时间为 null */
@@ -197,20 +197,6 @@ export interface GravityModel {
   };
 }
 
-export interface ChessModel {
-  /** 易位弹窗是否打开：回合进入行动阶段时自动弹出一次，关闭后本回合不再自动弹出，可再从技能入口主动打开 */
-  readonly open: boolean;
-  /** 梦主「棋局」在行动阶段且没有别的待办：技能入口可用 */
-  readonly available: boolean;
-  /** 从技能入口主动打开 */
-  readonly show: () => void;
-  readonly vaults: ChessVaultInfo[];
-  readonly picked: number[];
-  readonly toggle: (vaultIndex: number) => void;
-  readonly confirm: () => Promise<void>;
-  readonly cancel: () => void;
-}
-
 /** 轮到本人应答时的弹窗：选牌、分牌、选层；草稿跟随待决状态，换了一次待决状态就清空 */
 export interface ResponseSheetModel {
   /** 打开的弹窗；没有为 null */
@@ -232,7 +218,7 @@ export interface ResponseSheetModel {
   readonly pickPile: (pile: 'pile1' | 'pile2') => void;
   /** 黑洞·吞噬：选要交出的手牌位置 */
   readonly pickGive: (index: number) => void;
-  /** 达尔文·淘汰：切换一张手牌是否放回牌库顶（最多 2 张，选的先后就是放回的顺序） */
+  /** 达尔文放回、击杀交牌：按手牌位置多选。 */
   readonly toggleReturn: (index: number) => void;
   /** 雅典娜·急智：选弃牌堆里的一张牌（再点同一张取消） */
   readonly pickAthenaCard: (card: string) => void;
@@ -402,7 +388,6 @@ export interface MatchController {
 
   // 各弹窗的状态与回调
   readonly gravity: GravityModel;
-  readonly chess: ChessModel;
   readonly graft: GraftModel;
   /** 底部坞的操作入口（复活 / 复活同伴 / 梦主的移动）；此刻没有为空数组 */
   readonly entries: readonly DockEntry[];

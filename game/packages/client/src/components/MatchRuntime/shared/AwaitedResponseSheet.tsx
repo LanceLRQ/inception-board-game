@@ -259,10 +259,22 @@ export function AwaitedResponseSheet({ controller }: AwaitedResponseSheetProps) 
         ))}
       </div>
     );
-  } else if (awaited !== null && mode === 'darwin-return' && awaited.kind === 'darwin') {
-    title = t('awaited.sheet.darwinReturn.title');
-    description = t('awaited.sheet.darwinReturn.desc');
-    confirmLabel = t('awaited.sheet.darwinReturn.confirm');
+  } else if (
+    (mode === 'darwin-return' && awaited?.kind === 'darwin') ||
+    (mode === 'kill-handover' && awaited?.kind === 'kill-handover')
+  ) {
+    const handover = awaited.kind === 'kill-handover';
+    title = handover ? t('awaited.handover.title') : t('awaited.sheet.darwinReturn.title');
+    description =
+      awaited.kind === 'kill-handover'
+        ? t('awaited.handover.body', {
+            name: controller.nicknameOf(awaited.killerID),
+            count: awaited.count,
+          })
+        : t('awaited.sheet.darwinReturn.desc');
+    confirmLabel = handover
+      ? t('awaited.handover.confirm')
+      : t('awaited.sheet.darwinReturn.confirm');
     body = (
       <>
         <div className="flex flex-wrap gap-2" data-testid="awaited-sheet-hand">
@@ -275,7 +287,7 @@ export function AwaitedResponseSheet({ controller }: AwaitedResponseSheetProps) 
                 onPress={() => sheet.toggleReturn(i)}
                 testId={`awaited-card-${i}`}
               >
-                {order >= 0 && (
+                {!handover && order >= 0 && (
                   <span className="font-mono text-[11px]" data-testid={`awaited-order-${i}`}>
                     {order + 1}
                   </span>
@@ -288,7 +300,7 @@ export function AwaitedResponseSheet({ controller }: AwaitedResponseSheetProps) 
         <p className="text-[12px] text-dim" data-testid="awaited-return-progress">
           {t('awaited.sheet.darwinReturn.progress', {
             count: draft.returnPicks.length,
-            total: DARWIN_RETURN_COUNT,
+            total: awaited.kind === 'kill-handover' ? awaited.count : DARWIN_RETURN_COUNT,
           })}
         </p>
       </>
@@ -339,6 +351,27 @@ export function AwaitedResponseSheet({ controller }: AwaitedResponseSheetProps) 
           </Choice>
         ))}
       </div>
+    );
+  } else if (
+    mode === 'nightmare-params' &&
+    (awaited?.kind === 'nightmare-unlock' || awaited?.kind === 'nightmare-params') &&
+    awaited.params !== 'none'
+  ) {
+    title = getCardName(awaited.nightmareId);
+    description = t(
+      awaited.params === 'echo' ? 'awaited.sheet.ariesEcho.desc' : 'awaited.sheet.ariesPlague.desc',
+    );
+    confirmLabel = t('awaited.aries.activate');
+    body = (
+      <NightmareParamsForm
+        kind={awaited.params}
+        draft={draft}
+        onChange={sheet.setNightmareDraft}
+        candidates={awaited.candidates}
+        poolCount={awaited.bribePoolCount}
+        nicknameOf={controller.nicknameOf}
+        testIdPrefix="awaited-nm"
+      />
     );
   } else if (awaited !== null && mode === 'aries-plague' && awaited.kind === 'aries') {
     title = t('awaited.sheet.ariesPlague.title');

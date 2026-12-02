@@ -608,3 +608,75 @@ describe('事件', () => {
     expect(JSON.stringify(ev.data)).toContain('pendingVaultDecision');
   });
 });
+
+describe('棋局·易位在翻开金库之前应答（docs/manual/06-dream-master.md）', () => {
+  it('穿心归零的秘密金库保持盖住，易位后打开同层金币，继续由梦主三选一', () => {
+    const G = withPlayer(sagittariusScene(1), 'pM', { characterId: c('dm_chess') });
+    const waiting = ok(G, 'p1', 'useSagittariusHeartLock', [1, -1]);
+    expect(waiting.state.ctx.gameover).toBeUndefined();
+    const before = waiting.state.G;
+    expect(before.layers[1]!.heartLockValue).toBe(0);
+    expect(before.vaults.every((v) => !v.isOpened)).toBe(true);
+    expect(waiting.events.some((e) => e.kind === 'vault_opened')).toBe(false);
+    const view = viewFor(before, 'p1', { gameOver: false });
+    expect(view.pendingChessTranspose).toEqual({ layer: 1, openerID: 'p1' });
+    expect(view.vaults.every((v) => v.contentType === null)).toBe(true);
+    expect(run(before, 'p1', 'respondChessTranspose', [1, 2]).ok).toBe(false);
+    expect(run(before, 'pM', 'respondChessTranspose', [1, 1]).ok).toBe(false);
+    expect(run(before, 'pM', 'respondChessTranspose', [1]).ok).toBe(false);
+    const { state } = ok(before, 'pM', 'respondChessTranspose', [1, 2]);
+    expect(state.G.vaults.find((v) => v.layer === 1)).toMatchObject({
+      contentType: 'coin',
+      isOpened: true,
+      openedBy: 'p1',
+    });
+    expect(state.G.pendingVaultDecision).toEqual({ layer: 1, openerID: 'p1' });
+    expect(state.G.players.pM!.skillUsedThisGame['dm_chess.skill_0']).toBe(1);
+    expect(state.G.pendingChessTranspose).toBeNull();
+  });
+
+  it('解封时可跳过且不耗次数，也可交换秘密金库到将开层并立即终局', () => {
+    const G = unlockThroughWindow(withPlayer(unlockScene(), 'pM', { characterId: c('dm_chess') }));
+    expect(G.pendingChessTranspose).toMatchObject({ layer: 2, openerID: 'p1', fromUnlock: true });
+    const skip = ok(G, 'pM', 'respondChessTranspose').state;
+    expect(skip.G.players.pM!.skillUsedThisGame['dm_chess.skill_0']).toBeUndefined();
+    expect(skip.G.pendingVaultDecision?.openerID).toBe('p1');
+    const swapped = ok(G, 'pM', 'respondChessTranspose', [1, 2]);
+    expect(swapped.state.ctx.gameover).toMatchObject({ reason: 'secret_vault_opened' });
+  });
+
+  it.each(['thief_martyr', 'thief_gemini'])(
+    '%s 掷骰将心锁降为零，易位后仍由原技能使用者打开金库',
+    (id) => {
+      const G = withPlayer(withPlayer(unlockScene(), 'pM', { characterId: c('dm_chess') }), 'p1', {
+        characterId: c(id),
+      });
+      const martyr = id === 'thief_martyr';
+      G.turnPhase = martyr ? 'action' : 'discard';
+      const gate = ok(
+        G,
+        'p1',
+        martyr ? 'playMartyrSacrifice' : 'playGeminiSync',
+        martyr ? ['decrease'] : [],
+      ).state.G;
+      const waiting = ok(gate, 'p1', 'rollDice', [], 5).state.G;
+      expect(waiting.pendingChessTranspose).toMatchObject({ layer: 2, openerID: 'p1' });
+      expect(waiting.vaults.find((v) => v.layer === 2)?.isOpened).toBe(false);
+      const done = ok(waiting, 'pM', 'respondChessTranspose').state.G;
+      expect(done.pendingVaultDecision?.openerID).toBe('p1');
+      expect(done.turnPhase).toBe('discard');
+    },
+  );
+
+  it.each(['用尽次数', '梦主在迷宫', '只有一个未开库'])('%s 时直接开库', (reason) => {
+    const G = withPlayer(sagittariusScene(2), 'pM', {
+      characterId: c('dm_chess'),
+      skillUsedThisGame: { 'dm_chess.skill_0': reason === '用尽次数' ? 2 : 0 },
+    });
+    if (reason === '梦主在迷宫') G.mazeState = { mazedPlayerID: 'pM', untilTurnNumber: 9 };
+    if (reason === '只有一个未开库') G.vaults = G.vaults.filter((v) => v.layer === 2);
+    const after = ok(G, 'p1', 'useSagittariusHeartLock', [2, -1]).state.G;
+    expect(after.pendingChessTranspose).toBeNull();
+    expect(after.pendingVaultDecision?.layer).toBe(2);
+  });
+});

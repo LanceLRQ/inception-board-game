@@ -67,8 +67,8 @@ export function adaptViewToStage(opts: AdaptViewToStageOpts): StageState | null 
   const vaults: StageVault[] = (G.vaults ?? []).map((v, i) => ({
     id: v.id ?? `vault_${i}`,
     layer: v.layer ?? 0,
-    // 看不到内容的金库（null）按「未知」展示
-    contentType: v.contentType ?? 'hidden',
+    // 公开或正在查看的实际牌面优先；否则只展示本座位上次窥视该层时的快照。
+    contentType: v.contentType ?? G.knownVaults?.[v.layer] ?? 'hidden',
     isOpened: !!v.isOpened,
   }));
 

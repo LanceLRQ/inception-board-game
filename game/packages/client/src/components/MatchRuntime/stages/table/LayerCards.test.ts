@@ -10,7 +10,7 @@ describe('tableLayerOrder', () => {
     const sc = buildFixtureScenario('thief');
     const G = sc.view.G as MatchView;
     const state = adaptViewToStage({ G, ctx: sc.view.ctx, humanPlayerID: sc.seat })!;
-    const { dreams, lost } = tableLayerOrder(buildBoardLayers(state, G.layers, null, (id) => id));
+    const { dreams, lost } = tableLayerOrder(buildBoardLayers(state, G.layers, null));
     expect(dreams.map((l) => l.layer)).toEqual([1, 2, 3, 4]);
     expect(lost?.layer).toBe(0);
   });

@@ -1,15 +1,28 @@
 // 终局保留牌桌，按需打开结算、返回入口与举报。
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Film, RotateCcw, Trophy } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { useSoundEffect } from '../../../hooks/useSoundEffect';
 import { api, ApiRequestError } from '../../../lib/api';
 import { useIdentityStore } from '../../../stores/useIdentityStore';
 import type { ReportModel } from '../controllerTypes';
 import { Dialog, DialogTitle } from '../../ui/dialog';
 import { OutcomeReport } from './OutcomeReport';
+
+/** 放在布局切换点之外，横竖屏切换和打开结算弹层都沿用同一次终局。 */
+export function MatchOutcomeSound({ viewerWon }: { viewerWon: boolean | null }) {
+  const played = useRef(false);
+  const play = useSoundEffect();
+  useEffect(() => {
+    if (viewerWon === null || played.current) return;
+    played.current = true;
+    play(viewerWon ? 'victory' : 'defeat');
+  }, [viewerWon, play]);
+  return null;
+}
 
 interface MatchOutcomeProps {
   readonly winner: string;

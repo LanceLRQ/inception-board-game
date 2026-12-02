@@ -7,6 +7,7 @@ import {
   startLocalMatch,
   type PersistableSession,
 } from './localMatchPersistence';
+import { CURRENT_SCHEMA_VERSION } from '@icgame/game-engine';
 import { LocalMatchSession } from './localMatchSession';
 
 const ENGINE = 9;
@@ -78,7 +79,7 @@ describe('startLocalMatch', () => {
     expect(await saves.readMeta()).not.toBeNull();
   });
 
-  it('不恢复但要存档：先清掉旧存档再开新局', async () => {
+  it('不恢复但要存档：新局成功创建后清掉旧存档', async () => {
     const saves = makeSaves();
     await saveSession(saves, playedSession('a'));
     const result = await startLocalMatch(
@@ -89,6 +90,32 @@ describe('startLocalMatch', () => {
     expect(result.resumed).toBe(false);
     expect(await saves.readMeta()).toBeNull();
     expect(result.session.view().ctx.numPlayers).toBe(5);
+  });
+
+  it('新局建局失败时保留原存档', async () => {
+    const saves = makeSaves();
+    await saveSession(saves, playedSession('keep'));
+    const previous = await saves.readMeta();
+    await expect(
+      startLocalMatch({ playerCount: 3, persist: true, resume: false }, saves, log),
+    ).rejects.toThrow();
+    expect(await saves.readMeta()).toEqual(previous);
+  });
+
+  it.each([
+    [true, false],
+    [false, true],
+    [true, true],
+  ])('新局与存档恢复保留房规（EX %s、扩展 %s）', async (exCardsEnabled, expansionEnabled) => {
+    const saves = makeSaves();
+    const rules = { exCardsEnabled, expansionEnabled };
+    const options = { playerCount: 10, persist: true, resume: false };
+    const { session } = await startLocalMatch({ ...options, ...rules }, saves, log);
+    expect(session.snapshot().G).toMatchObject(rules);
+    await saveSession(saves, session, 10);
+    const restored = await startLocalMatch({ ...options, resume: true }, saves, log);
+    expect(restored.resumed).toBe(true);
+    expect(restored.session.snapshot().G).toMatchObject(rules);
   });
 
   it('给了固定种子：同样的种子与人数开出同一局，与建局时刻无关', async () => {
@@ -138,6 +165,37 @@ describe('startLocalMatch', () => {
     expect(log.flow).toHaveBeenCalledWith('local match restored', expect.anything());
   });
 
+  it('第 20 版本地存档可继续，首次保存即写回当前版本', async () => {
+    const store = createMemoryStore();
+    const legacy = createLocalMatchSaves(store, { engineSchema: 20 });
+    const original = playedSession('local-peek-1');
+    const snapshot = structuredClone(original.snapshot());
+    const oldG: Partial<typeof snapshot.G> = { ...snapshot.G };
+    delete oldG.peekedVaultsByPlayer;
+    oldG.peekReveal = { peekerID: '0', revealKind: 'vault', vaultLayer: 2 };
+    await legacy.save({
+      playerCount: 4,
+      turn: snapshot.G.turnNumber,
+      stateID: snapshot.stateID,
+      state: { ...snapshot, G: { ...oldG, schemaVersion: 20 } },
+    });
+    const saves = createLocalMatchSaves(store, { engineSchema: CURRENT_SCHEMA_VERSION });
+    const result = await startLocalMatch(
+      { playerCount: 4, persist: true, resume: true },
+      saves,
+      log,
+    );
+    expect(result.resumed).toBe(true);
+    expect(result.session.view().G.knownVaults).toEqual({});
+    expect(result.session.view().stateID).toBe(snapshot.stateID);
+    expect(result.session.humanMove('peekerAcknowledge', []).ok).toBe(true);
+    expect(result.session.view().G.knownVaults).toEqual({ 2: 'secret' });
+    const writer = createMatchPersistence(saves, 4, log);
+    writer.onChange(result.session, () => true);
+    await writer.idle();
+    expect((await saves.readMeta())?.engineSchema).toBe(CURRENT_SCHEMA_VERSION);
+  });
+
   it('要求恢复但没有存档：开新局并标记 fellBack', async () => {
     const result = await startLocalMatch(
       { playerCount: 4, persist: true, resume: true },
@@ -162,17 +220,17 @@ describe('startLocalMatch', () => {
     expect(await saves.readMeta()).toBeNull();
   });
 
-  it('引擎状态版本对不上：丢弃存档并开新局', async () => {
+  it('未来引擎版本：丢弃存档并开新局', async () => {
     const store = createMemoryStore();
     await saveSession(makeSaves(store), playedSession('v'));
-    const newer = createLocalMatchSaves(store, { engineSchema: ENGINE + 1 });
+    const older = createLocalMatchSaves(store, { engineSchema: ENGINE - 1 });
     const result = await startLocalMatch(
       { playerCount: 4, persist: true, resume: true },
-      newer,
+      older,
       log,
     );
     expect(result).toMatchObject({ resumed: false, fellBack: true });
-    expect(await newer.readMeta()).toBeNull();
+    expect(await older.readMeta()).toBeNull();
   });
 });
 

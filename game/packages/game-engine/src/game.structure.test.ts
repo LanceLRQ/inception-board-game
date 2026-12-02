@@ -103,7 +103,11 @@ const PLAYING_MOVE_ARITY: Record<string, number> = {
   skipDiscard: 1,
   skipDraw: 1,
   useBlackHoleAbsorb: 2,
-  useChessTranspose: 3,
+  respondChessTranspose: 3,
+  respondNightmareUnlock: 3,
+  resolveNightmareParams: 2,
+  respondKillHandover: 2,
+  respondShootSkillChoice: 2,
   useFortressColdness: 2,
   useImperialCityWorldShoot: 2,
   useMarsBattlefield: 4,
@@ -163,7 +167,7 @@ describe('对局定义的结构', () => {
     expect(sortedEntries(arityTable(phases.setup!.moves))).toEqual(sortedEntries(SETUP_MOVE_ARITY));
   });
 
-  it('对局阶段的 move 名与参数个数不变（共 91 个）', () => {
+  it('对局阶段的 move 名与参数个数不变（共 95 个）', () => {
     expect(sortedEntries(arityTable(phases.playing!.moves))).toEqual(
       sortedEntries(PLAYING_MOVE_ARITY),
     );

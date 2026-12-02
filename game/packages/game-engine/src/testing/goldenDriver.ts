@@ -76,7 +76,11 @@ const MOVE_PARAMS: Readonly<Record<string, readonly string[]>> = {
   useSaturnFreeMove: ['targetLayer'],
   useSagittariusHeartLock: ['layer', 'delta'],
   useMarsBattlefield: ['discardCard1', 'discardCard2', 'targetShootCardId'],
-  useChessTranspose: ['vaultIdx1', 'vaultIdx2'],
+  respondChessTranspose: ['layerA', 'layerB'],
+  respondNightmareUnlock: ['choice', 'params'],
+  resolveNightmareParams: ['params'],
+  respondKillHandover: ['cards'],
+  respondShootSkillChoice: ['activate'],
   playGraft: ['cardId'],
   resolveGraft: ['cardsToReturn'],
   playGravity: ['cardId', 'targetIds'],
@@ -283,6 +287,14 @@ function guessArg(name: string, G: SetupState, actor: string, rnd: Seq): unknown
     return n === 'pile1' ? targetHand.slice(0, cut) : targetHand.slice(cut);
   }
   // 黑洞·吞噬的应答：名单里的人从自己手里挑一张
+  if (n === 'cards' && G.pendingKillHandover) return sample(rnd, hand, G.pendingKillHandover.count);
+  if (n === 'activate') return rnd() < 0.5;
+  if (n === 'choice' && G.pendingNightmareUnlock) return pick(rnd, ['activate', 'discard']);
+  if (n === 'params' && G.pendingNightmareParams) {
+    return G.pendingNightmareParams.nightmareId === 'nightmare_echo'
+      ? { targetLayer: G.pendingNightmareParams.layer, action: 'add' }
+      : { bribedTargets: [] };
+  }
   if (n === 'cardid' && G.pendingBlackHoleLevy?.waiting.includes(actor)) return pick(rnd, hand);
   // 雅典娜·急智的应答：从弃牌堆里选一张，或放弃
   if (n === 'cardid' && G.pendingAthenaWit?.athenaID === actor) {
@@ -439,6 +451,16 @@ function listAcceptable(state: MatchState<SetupState>, rnd: Seq): MoveRequest[] 
         }
       }
     }
+  }
+  // 仅在试猜全部落空时使用引擎给射手的相邻层，避免把一次合法选层误报成卡局。
+  const shoot = state.G.pendingShootMove;
+  if (accepted.length === 0 && shoot) {
+    const fallback = {
+      playerID: shoot.shooterID,
+      move: 'resolveShootMove',
+      args: [shoot.choices[0]],
+    };
+    if (applyMove(game, state, fallback, { random: probe }).ok) accepted.push(fallback);
   }
   return accepted;
 }

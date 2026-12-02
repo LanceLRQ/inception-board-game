@@ -11,6 +11,15 @@ describe('rejectMessage', () => {
     expect(rejectMessage('game_over')).toBeNull();
   });
 
+  it('手动结算遇到过期局面会提示，后台自动应答和普通回合操作保持静默', () => {
+    for (const move of ['passResponse', 'resolveGravityPick', 'respondBlackHoleLevy', 'rollDice']) {
+      expect(rejectMessage('stale_state', move)).toBe('match.reject.stale_response');
+      expect(rejectMessage('stale_state', move, true)).toBeNull();
+    }
+    expect(rejectMessage('stale_state', 'doDraw')).toBeNull();
+    expect(rejectMessage('invalid_move', 'passResponse', true)).toBeNull();
+  });
+
   it('rate_limited 提示操作太快', () => {
     expect(rejectMessage('rate_limited')).toBe('match.reject.too_fast');
   });

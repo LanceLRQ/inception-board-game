@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { CardID } from '@icgame/shared';
-import { applyChessWorldViewPeek } from './engine/skills.js';
+import { applyChessTranspose, applyChessWorldViewPeek } from './engine/skills.js';
 import { checkStateInvariants } from './engine/stateInvariants.js';
 import type { SetupState } from './setup.js';
 import { applyMove } from './runner/matchRunner.js';
@@ -71,6 +71,19 @@ describe('棋局世界观 · 盗梦者使用梦境窥视（效果①）', () => 
     const after = ok(peekScene(FORTRESS), 'p1', 'playPeek', [PEEK, 2]).state.G;
     expect(after.players.p1!.hand).toEqual([]);
     expect(after.deck.cards).toHaveLength(30);
+  });
+
+  it('棋局易位不改历史快照，再次窥视才更新该层，其他座位的记录保留', () => {
+    const G = withPlayer(peekScene(), 'p1', { hand: [PEEK, PEEK] });
+    G.peekedVaultsByPlayer = { p2: { 3: 'coin' } };
+    const peeked = ok(G, 'p1', 'playPeek', [PEEK, 1]).state.G;
+    const acknowledged = ok(peeked, 'p1', 'peekerAcknowledge').state.G;
+    const swapped = applyChessTranspose(acknowledged, 'pM', 0, 1);
+    expect(swapped.vaults.find((v) => v.layer === 1)?.contentType).toBe('coin');
+    expect(swapped.peekedVaultsByPlayer).toEqual({ p1: { 1: 'secret' }, p2: { 3: 'coin' } });
+    const again = ok(swapped, 'p1', 'playPeek', [PEEK, 1]).state.G;
+    expect(again.peekedVaultsByPlayer).toEqual({ p1: { 1: 'coin' }, p2: { 3: 'coin' } });
+    expect(swapped.peekedVaultsByPlayer.p1).toEqual({ 1: 'secret' });
   });
 
   it('同一回合连续使用两张：各抽 2 张', () => {

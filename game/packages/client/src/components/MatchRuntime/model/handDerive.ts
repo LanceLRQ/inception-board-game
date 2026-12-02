@@ -2,6 +2,7 @@
 // 卡牌效果说明文字：共享卡牌数据里行动牌的 effects 目前是空的，没有可显示的效果文案，
 // 所以信息条只显示「卡名 · 类别 · 目标要求 · 此刻能不能打及原因」，不自行编写规则文字。
 
+import { isMazeAllowedCard } from '@icgame/game-engine';
 import { actionMoveFor, type PlayRole } from '../../../lib/cards';
 import type { HandCardItem } from '../controllerTypes';
 
@@ -49,6 +50,7 @@ export function cardTargetKind(cardId: string, role: PlayRole = 'thief'): CardTa
  *   noNightmareTarget 【梦魇解封】要有一层还盖着暗置的梦魇（docs/manual/04-action-cards.md 梦魇解封）
  */
 export type PlayBlockReason =
+  | 'maze'
   | 'dead'
   | 'masterNoUnlock'
   | 'revivedNoUnlock'
@@ -61,6 +63,7 @@ export type PlayBlockReason =
 export interface PlayRuleContext {
   readonly role: PlayRole;
   readonly alive: boolean;
+  readonly mazed: boolean;
   /** 本回合复活过自己（本人 skillUsedThisTurn 里的标记） */
   readonly revivedSelfThisTurn: boolean;
   /** 梦境窥视效果②有没有可选目标（存活、非梦主、持有贿赂牌的盗梦者） */
@@ -77,6 +80,7 @@ export interface PlayRuleContext {
 export const DEFAULT_PLAY_RULES: PlayRuleContext = {
   role: 'thief',
   alive: true,
+  mazed: false,
   revivedSelfThisTurn: false,
   hasPeekMasterTarget: false,
   layerHeartLock: null,
@@ -87,6 +91,7 @@ export const DEFAULT_PLAY_RULES: PlayRuleContext = {
 /** 这张牌此刻被引擎拒绝的原因；没有原因返回 null（只判断本表里的几种，其余由引擎校验） */
 export function playBlockReason(card: string, rules: PlayRuleContext): PlayBlockReason | null {
   if (!rules.alive) return 'dead';
+  if (rules.mazed && !isMazeAllowedCard(card)) return 'maze';
   if (card === 'action_unlock') {
     if (rules.role === 'master') return 'masterNoUnlock';
     if (rules.revivedSelfThisTurn) return 'revivedNoUnlock';
@@ -115,7 +120,7 @@ export type VerdictReason =
   | 'noUi'
   | PlayBlockReason;
 
-export interface CardVerdict {
+interface CardVerdict {
   readonly canPlay: boolean;
   readonly reason: VerdictReason;
 }

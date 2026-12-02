@@ -4,6 +4,7 @@
 import type { CardID } from '@icgame/shared';
 import { type ShootOutcome, resolveShootCustom } from '../dice.js';
 import { killPlayer } from '../engine/death.js';
+import { isMazeSkillDisabled, isMazeTargetImmune } from '../engine/maze.js';
 import { INVALID_MOVE } from '../engine/invalidMove.js';
 import {
   SCORPIUS_SKILL_ID,
@@ -15,10 +16,8 @@ import {
   applySudgerVerdict,
   applySoulSculptorCarve,
   applyTaurusHorn,
-  canAriesStardustTrigger,
   canPiscesEvade,
   canUseSkill,
-  findAliveAriesID,
   isCapricornusRhythmActive,
   isJupiterPeakLayerOK,
   isJupiterPeakWorldActive,
@@ -36,7 +35,12 @@ import {
 } from '../setup.js';
 import { discardCard, discardCards, incrementMoveCounter, movePlayerToLayer } from '../stateOps.js';
 import type { BGIOCtx, BGIORandom } from './common.js';
-import { type DiceResume, openDiceGate } from './diceGate.js';
+import {
+  type DiceResume,
+  type ShootChoiceResume,
+  type ShootDiceResume,
+  openDiceGate,
+} from './diceGate.js';
 import { type ShootExtraOnMove, getShootProfile } from './shootProfiles.js';
 
 /**
@@ -118,7 +122,9 @@ export function violatesShootLayerLimit(
   const jupiterRelaxed =
     isJupiterPeakWorldActive(G) && isJupiterPeakLayerOK(shooter.currentLayer, target.currentLayer);
   return (
-    !isCapricornusRhythmActive(shooter) && !isTerroristCrossLayerActive(shooter) && !jupiterRelaxed
+    !jupiterRelaxed &&
+    (isMazeSkillDisabled(G, shooter.id) ||
+      (!isCapricornusRhythmActive(shooter) && !isTerroristCrossLayerActive(shooter)))
   );
 }
 
@@ -156,7 +162,7 @@ function validateShootRequest(
   const target = G.players[targetPlayerID];
   if (!shooter || !target) return INVALID_MOVE;
   if (targetPlayerID === shooterID) return INVALID_MOVE;
-  if (!target.isAlive) return INVALID_MOVE;
+  if (!target.isAlive || isMazeTargetImmune(G, targetPlayerID)) return INVALID_MOVE;
   // 没有实体牌的 SHOOT 只有哈雷·冲击与要塞·冷酷；其余都要从手里出一张牌
   if ((cardId === null) !== isCardlessShootSkill(opts.skill)) return INVALID_MOVE;
   if (cardId !== null && !shooter.hand.includes(cardId)) return INVALID_MOVE;
@@ -181,9 +187,15 @@ export function pendingResponseKind(
   opts: ShootVariantOpts,
 ): 'pisces' | 'terrorist' | null {
   if (G.pendingShootResponse) return null;
-  if (!opts.skipPiscesCheck && canPiscesEvade(target)) return 'pisces';
+  if (!opts.skipPiscesCheck && !isMazeSkillDisabled(G, target.id) && canPiscesEvade(target))
+    return 'pisces';
   // 恐怖分子射手：目标必须弃 1 张牌，否则骰 -1
-  if (!opts.skipTerroristCheck && shooter.characterId === 'thief_terrorist' && target.isAlive) {
+  if (
+    !opts.skipTerroristCheck &&
+    !isMazeSkillDisabled(G, shooter.id) &&
+    shooter.characterId === 'thief_terrorist' &&
+    target.isAlive
+  ) {
     return 'terrorist';
   }
   return null;
@@ -225,11 +237,7 @@ export function shootOptsFromPending(pending: PendingShootResponse): ShootVarian
   };
 }
 
-/**
- * 掷骰与修正链：恐怖分子惩罚、M4、灵雕师、天蝎、金牛、木星·雷霆。
- * 随机数的抽取次数与先后顺序决定后续所有骰值：第一颗 D6 恒先抽，天蝎恒再抽一颗，
- * 金牛仅在第一次结果不是击杀时再抽一颗。
- */
+/** 先定目标骰值，再叠加修正。见 docs/manual/03-game-flow.md:49–51、80–81 和 docs/manual/05-dream-thieves.md:125、145。 */
 export function rollShootOutcome(
   G: SetupState,
   shooterID: string,
@@ -237,103 +245,35 @@ export function rollShootOutcome(
   cardId: CardID | null,
   faces: { deathFaces: number[]; moveFaces: number[] },
   random: BGIORandom,
-  terroristPenalty?: boolean,
-  haleyImpact?: boolean,
+  modifiers: {
+    terroristPenalty?: boolean;
+    haleyImpact?: boolean;
+    scorpius?: boolean;
+    imperial?: boolean;
+  } = {},
 ): ShootRollOutcome {
   const shooter = G.players[shooterID]!;
-  const target = G.players[targetPlayerID]!;
-  const { deathFaces, moveFaces } = faces;
-
+  const skillEnabled = !isMazeSkillDisabled(G, shooterID);
   const rawD6 = random.D6();
-  // 恐怖分子·狂热惩罚：未弃牌时 baseRoll -1，点数修正最低为 1（与 M4、要塞、哈雷等修正一致）
-  // 哈雷·冲击：掷骰结果 -2，最低为 1（对照：docs/manual/05-dream-thieves.md 哈雷 145 行）
-  const baseRoll = haleyImpact
-    ? applyHaleyImpact(rawD6)
-    : terroristPenalty
-      ? Math.max(1, rawD6 - 1)
-      : rawD6;
-  // M4 卡宾枪全局化 —— 梦主使用 SHOOT 时目标骰 -1（基线梦主优势）
-  // 对照：docs/manual/03-game-flow.md §80-81 M4 卡宾枪道具；§111 印证 M4 先于效果处理
-  // 仅在"未被角色技能重写骰值"的通用路径生效，不影响灵雕师 override / 天蝎毒针等特殊处理
-  //   （这些路径的 shooter 都是盗梦者，M4 本来就不触发）
-  // M4 卡宾枪属于梦主本人，背叛者（梦主阵营的原盗梦者）没有
-  const shooterIsMaster = shooterID === G.dreamMasterID;
-  const postM4Roll = applyM4CarbineModifier(shooterIsMaster, baseRoll);
-
-  // 要塞世界观：目标是梦主本人时，目标这一次的掷骰结果 -1（最低为 1）。
-  // 先后关系：恐怖分子惩罚 / 哈雷（已并入 baseRoll）→ 要塞 → 处女·完美按最终点数判断；
-  // 灵雕师·雕琢直接用手牌数作最终点数，不被要塞改变；天蝎毒针对两颗骰取差值后的结果再 -1；
-  // 金牛号角拿修正后的点数与自己的骰比大小。M4 属于梦主射手，目标是梦主时不会同时生效。
-  // 对照：docs/manual/06-dream-master.md 要塞 123 行；docs/manual/05-dream-thieves.md 灵雕师 300 行
-  const forMasterTarget = (roll: number): number => applyFortressWorldRoll(G, targetPlayerID, roll);
-
-  // 记录原始骰值供客户端骰子动画使用（展示未修饰的真实 D6 结果）
-  let state: SetupState = { ...G, lastShootRoll: rawD6 };
-  let result: ShootOutcome;
-  let settledRoll: number;
-
-  if (shooter.characterId === 'thief_soul_sculptor') {
-    // 灵雕师·雕琢：override 模式，直接用 target 手牌数当骰值（最高优先级，不可改）
-    settledRoll = applySoulSculptorCarve(target.hand.length);
-    result = resolveShootCustom(settledRoll, deathFaces, moveFaces);
-  } else if (
-    shooter.characterId === 'thief_scorpius' &&
-    canUseSkill(shooter, SCORPIUS_SKILL_ID, 'ownTurnOncePerTurn')
-  ) {
-    // 天蝎·毒针：再掷一颗取差值
-    settledRoll = forMasterTarget(applyScorpiusPoison(baseRoll, random.D6()));
-    result = resolveShootCustom(settledRoll, deathFaces, moveFaces);
-    state = markSkillUsed(state, shooterID, SCORPIUS_SKILL_ID);
-  } else if (
-    shooter.characterId === 'thief_taurus' &&
-    cardId !== null &&
-    isTaurusHornCard(cardId)
-  ) {
-    // 金牛：先按 target 骰算 base result；若非 kill 再掷 self 骰看是否 override 为 kill
-    // 号角只对【SHOOT】生效，刺客之王 / 爆甲螺旋 / 炸裂弹头不触发（docs/manual/05-dream-thieves.md 金牛 75 行）
-    const targetRoll = forMasterTarget(baseRoll);
-    settledRoll = targetRoll;
-    const baseResult = resolveShootCustom(targetRoll, deathFaces, moveFaces);
-    result = baseResult;
-    if (baseResult !== 'kill' && applyTaurusHorn(targetRoll, random.D6()) === 'kill') {
-      result = 'kill';
-    }
-  } else {
-    // 通用路径：使用 M4 修饰后骰值（梦主 SHOOT 时 -1，盗梦者 SHOOT 时恒等），目标是梦主时再按要塞 -1
-    settledRoll = forMasterTarget(postM4Roll);
-    result = resolveShootCustom(settledRoll, deathFaces, moveFaces);
-  }
-
-  // 木星·雷霆：梦主使用 SHOOT 类，目标骰 < 梦主层 → 直接击杀
-  // docs/manual/06-dream-master.md 木星·巅峰 雷霆 + manual §50 "叠加 M4 -1"
+  let roll = modifiers.scorpius ? applyScorpiusPoison(rawD6, random.D6()) : rawD6;
+  if (modifiers.haleyImpact) roll = applyHaleyImpact(roll);
+  if (modifiers.terroristPenalty) roll = Math.max(1, roll - 1);
+  if (modifiers.imperial) roll = Math.max(1, roll - 3);
+  // docs/manual/04-action-cards.md 的 SHOOT 判定叠加扩展角色卡面 thief_green_ray.skill_1 的目标骰 -1。
   if (
-    result !== 'kill' &&
-    shouldJupiterThunderKill(shooter.characterId, shooter.currentLayer, postM4Roll)
+    skillEnabled &&
+    shooter.characterId === 'thief_green_ray' &&
+    (cardId !== null || modifiers.imperial)
   ) {
-    result = 'kill';
+    roll = Math.max(1, roll - 1);
   }
-  return { state, result, settledRoll };
-}
-
-/** 命中击杀：击杀目标，并按需挂起白羊·星尘的选择 */
-function applyShootKill(s: SetupState, shooterID: string, targetPlayerID: string): SetupState {
-  // 白羊·星尘 onKilled 响应（简化 pending，可替换为完整响应栈）
-  // 对照：docs/manual/05-dream-thieves.md 白羊 62-71 行
-  // 注：击杀结算会把被害者挪进迷失层，所以先记下原所在层
-  const victimLayer = s.players[targetPlayerID]!.currentLayer;
-  let next = killPlayer(s, targetPlayerID, shooterID);
-  if (canAriesStardustTrigger(next, targetPlayerID, victimLayer)) {
-    const ariesID = findAliveAriesID(next)!;
-    next = {
-      ...next,
-      pendingAriesChoice: {
-        ariesID,
-        victimLayer,
-        victimID: targetPlayerID,
-      },
-    };
-  }
-  return next;
+  roll = applyM4CarbineModifier(shooterID === G.dreamMasterID, roll);
+  const settledRoll = applyFortressWorldRoll(G, targetPlayerID, roll);
+  const result =
+    skillEnabled && shouldJupiterThunderKill(shooter.characterId, shooter.currentLayer, settledRoll)
+      ? 'kill'
+      : resolveShootCustom(settledRoll, faces.deathFaces, faces.moveFaces);
+  return { state: { ...G, lastShootRoll: rawD6 }, result, settledRoll };
 }
 
 /**
@@ -361,7 +301,8 @@ function applyShootMove(
   // 相邻层选择（1<->2, 2<->3, 3<->4；L1/L4 唯一相邻层自动移动；L2/L3 两选一 → 挂起）
   // 规则：docs/manual/04-action-cards.md SHOOT 解析 "由你来选择移动"
   // 射手·禁足：opts.preventMove 令目标不移动
-  if (opts.preventMove) return { state: next, awaitingLayerChoice: false };
+  if (opts.preventMove && !isMazeSkillDisabled(s, shooterID))
+    return { state: next, awaitingLayerChoice: false };
   const choices = computeShootMoveChoices(next.players[targetPlayerID]!.currentLayer);
   if (choices.length === 1) {
     // L1→[2] / L4→[3]：唯一相邻层，自动移动 + 继续结算
@@ -413,7 +354,7 @@ export function settleShootResult(
   }
 
   if (rolled.result === 'kill') {
-    s = applyShootKill(s, shooterID, targetPlayerID);
+    s = killPlayer(s, targetPlayerID, shooterID);
   } else if (rolled.result === 'move') {
     const moved = applyShootMove(s, shooterID, targetPlayerID, cardId, opts);
     // 挂起选层的分支提前结束：命中「移动」的点数不会是 6，不会触发处女·完美
@@ -482,6 +423,7 @@ export function applyShootVariant(
           deathFaces: checked.deathFaces,
           opts,
         };
+  if (resume.purpose === 'shoot') return offerShootRoll(G, shooterID, targetPlayerID, resume);
   return openDiceGate(G, {
     by: shooterID,
     target: targetPlayerID,
@@ -490,14 +432,55 @@ export function applyShootVariant(
   })!;
 }
 
-/** SHOOT 的骰子掷完：掷骰修正后落地；目标在掷完前已不在场时不再结算 */
+/** docs/manual/05-dream-thieves.md 天蝎：只有在掷骰前声明才多掷一颗，放弃保留本回合次数。 */
+export function offerShootRoll(
+  G: SetupState,
+  shooterID: string,
+  targetPlayerID: string,
+  resume: ShootChoiceResume,
+): SetupState {
+  const shooter = G.players[shooterID]!;
+  if (
+    shooter.characterId === 'thief_scorpius' &&
+    !isMazeSkillDisabled(G, shooterID) &&
+    canUseSkill(shooter, SCORPIUS_SKILL_ID, 'ownTurnOncePerTurn')
+  ) {
+    return {
+      ...G,
+      pendingShootSkillChoice: { kind: 'scorpius', shooterID, targetPlayerID, roll: null, resume },
+    };
+  }
+  return openDiceGate(G, {
+    by: shooterID,
+    target: targetPlayerID,
+    rollers: [targetPlayerID],
+    resume,
+  })!;
+}
+
+/** docs/manual/05-dream-thieves.md 灵雕师、金牛：目标掷完后射手决定，原效果等应答后才落地。 */
 export function settleShootDice(
   G: SetupState,
-  resume: Extract<DiceResume, { purpose: 'shoot' }>,
+  resume: ShootDiceResume,
   random: BGIORandom,
 ): SetupState {
-  const { shooterID, targetPlayerID, cardId, deathFaces, opts } = resume;
-  if (!G.players[targetPlayerID]?.isAlive) return G;
+  const { shooterID, targetPlayerID, cardId, deathFaces, opts, hornTargetRoll } = resume;
+  if (!G.players[targetPlayerID]?.isAlive || isMazeTargetImmune(G, targetPlayerID)) return G;
+  if (hornTargetRoll !== undefined) {
+    const horn = random.D6();
+    const result =
+      applyTaurusHorn(hornTargetRoll, horn) === 'kill'
+        ? 'kill'
+        : resolveShootCustom(hornTargetRoll, deathFaces, opts.moveFaces);
+    const settled = settleShootResult(
+      { state: G, result, settledRoll: hornTargetRoll },
+      shooterID,
+      targetPlayerID,
+      cardId,
+      opts,
+    );
+    return settleVirgoPerfect(settled, horn);
+  }
   const rolled = rollShootOutcome(
     G,
     shooterID,
@@ -505,10 +488,75 @@ export function settleShootDice(
     cardId,
     { deathFaces, moveFaces: opts.moveFaces },
     random,
-    opts.terroristPenalty,
-    opts.skill === 'haley_impact',
+    {
+      terroristPenalty: opts.terroristPenalty,
+      haleyImpact: opts.skill === 'haley_impact',
+      scorpius: resume.scorpius,
+      imperial: resume.world === 'imperial',
+    },
   );
+  const shooter = G.players[shooterID]!;
+  if (!isMazeSkillDisabled(G, shooterID)) {
+    const soulSculptor = shooter.characterId === 'thief_soul_sculptor';
+    const taurus =
+      shooter.characterId === 'thief_taurus' &&
+      rolled.result !== 'kill' &&
+      (resume.world === 'imperial' || (cardId !== null && isTaurusHornCard(cardId)));
+    if (soulSculptor || taurus) {
+      return {
+        ...rolled.state,
+        pendingShootSkillChoice: {
+          kind: soulSculptor ? 'soulSculptor' : 'taurus',
+          shooterID,
+          targetPlayerID,
+          roll: rolled.settledRoll,
+          resume,
+        },
+      };
+    }
+  }
   return settleShootResult(rolled, shooterID, targetPlayerID, cardId, opts);
+}
+
+export function respondToShootSkill(
+  G: SetupState,
+  actorID: string,
+  activate: boolean,
+): SetupState | typeof INVALID_MOVE {
+  const pending = G.pendingShootSkillChoice;
+  if (!pending || pending.shooterID !== actorID) return INVALID_MOVE;
+  if (activate && isMazeSkillDisabled(G, actorID)) return INVALID_MOVE;
+  const { shooterID, targetPlayerID } = pending;
+  const cleared = { ...G, pendingShootSkillChoice: null };
+  if (pending.kind === 'scorpius') {
+    const state = activate ? markSkillUsed(cleared, actorID, SCORPIUS_SKILL_ID) : cleared;
+    return openDiceGate(state, {
+      by: shooterID,
+      target: targetPlayerID,
+      rollers: [targetPlayerID],
+      resume: activate ? { ...pending.resume, scorpius: true } : pending.resume,
+    })!;
+  }
+  const { resume, roll } = pending;
+  if (pending.kind === 'taurus' && activate) {
+    return openDiceGate(cleared, {
+      by: shooterID,
+      target: targetPlayerID,
+      rollers: [shooterID],
+      resume: { ...resume, hornTargetRoll: roll },
+    })!;
+  }
+  const settledRoll = activate
+    ? applySoulSculptorCarve(G.players[targetPlayerID]!.hand.length)
+    : roll;
+  const result = resolveShootCustom(settledRoll, resume.deathFaces, resume.opts.moveFaces);
+  return settleShootResult(
+    { state: cleared, result, settledRoll },
+    shooterID,
+    targetPlayerID,
+    resume.cardId,
+    resume.opts,
+  );
 }
 
 /** 意念判官·定罪的 2 颗骰子掷完：挂起等射手挑 1 颗；目标在掷完前已不在场时不再结算 */

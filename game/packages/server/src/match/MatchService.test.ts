@@ -166,6 +166,16 @@ beforeEach(() => {
 });
 
 describe('MatchService 建局', () => {
+  it.each([
+    [true, false],
+    [false, true],
+  ])('好友房两项房规分别传入引擎（EX %s、扩展 %s）', async (exCardsEnabled, expansionEnabled) => {
+    const { svc } = makeHarness();
+    const rules = { exCardsEnabled, expansionEnabled };
+    const id = await svc.createFromRoom({ ...makeRoom(4, [0]), ...rules });
+    expect(svc.get(id)?.current().G).toMatchObject(rules);
+  });
+
   it('建局后返回 matchID（等于房间 id），能取到房间，并写入快照与归档', async () => {
     const h = makeHarness();
     const id = await h.svc.createFromRoom(makeRoom(5, [0, 2]));
@@ -719,61 +729,76 @@ describe('MatchService 对局结束', () => {
     expect(recordFinish).toHaveBeenCalledTimes(1);
   });
 
-  it('结束流程除归档外每一步失败只记 ERROR 并继续后面的', async () => {
+  it('活跃快照清理失败会重试，Bot 和网关的收尾异常仍允许房间移除', async () => {
     const h = makeHarness();
-    const finish = vi.spyOn(h.store, 'finish').mockRejectedValue(new Error('redis'));
+    const finish = vi.spyOn(h.store, 'finish').mockRejectedValueOnce(new Error('redis'));
     const dispose = vi.spyOn(h.bot, 'disposeMatch').mockImplementation(() => {
       throw new Error('bot');
     });
     h.onGameOver.mockRejectedValue(new Error('gateway'));
     const id = await h.svc.createFromRoom(makeRoom(4));
-    await drain(h, id, () => h.onGameOver.mock.calls.length > 0);
-    expect(finish).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 20_000 && !h.onGameOver.mock.calls.length; i++) {
+      await pump();
+      h.timers.fireNext();
+    }
+    expect(finish).toHaveBeenCalledTimes(2);
     expect(dispose).toHaveBeenCalledTimes(1);
     expect(h.onGameOver).toHaveBeenCalledTimes(1);
     expect(log.error.mock.calls.length).toBeGreaterThanOrEqual(3);
-    // 即使每步都失败，房间仍会被移除
     await drain(h, id);
     expect(h.svc.get(id)).toBeNull();
   });
 
-  it('结束归档失败：不调 store.finish，对局留在活跃集合，重启恢复时重试并成功后移除', async () => {
-    const first = makeHarness();
-    const recordFinish = vi
-      .spyOn(first.archive, 'recordFinish')
-      .mockRejectedValueOnce(new Error('pg down'));
-    const finish = vi.spyOn(first.store, 'finish');
-    const id = await first.svc.createFromRoom(makeRoom(4));
-    await drain(first, id, () => first.onGameOver.mock.calls.length > 0);
-    expect(recordFinish).toHaveBeenCalledTimes(1);
-    expect(finish).not.toHaveBeenCalled();
-    expect(await first.store.listActive()).toEqual([id]);
-    // 内存里的房间照常延迟移除
-    await drain(first, id);
-    expect(first.svc.get(id)).toBeNull();
-    first.svc.shutdown();
+  it.each(['room', 'matchmaking'] as const)(
+    '%s 终局归档首次失败，保留活跃快照并在同一进程重试，落库后只通知一次',
+    async (mode) => {
+      const h = makeHarness();
+      const recordFinish = vi
+        .spyOn(h.archive, 'recordFinish')
+        .mockRejectedValueOnce(new Error('pg down'));
+      const finish = vi.spyOn(h.store, 'finish');
+      const room = makeRoom(4);
+      const id =
+        mode === 'room'
+          ? await h.svc.createFromRoom(room)
+          : await h.svc.createMatchedMatch('matched-id', room.players);
+      await pump();
+      while (!recordFinish.mock.calls.length && h.timers.fireNext()) await pump();
+      expect(recordFinish).toHaveBeenCalledTimes(1);
+      expect(finish).not.toHaveBeenCalled();
+      expect(await h.store.listActive()).toEqual([id]);
 
-    const second = makeHarness({}, { store: first.store, archive: first.archive });
-    const result = await second.svc.restoreAll();
-    expect(result).toEqual({ restored: 0, discarded: 0, failed: [] });
-    // 归档对象是共用的：第一次抛错、重启后重试一次
-    expect(recordFinish).toHaveBeenCalledTimes(2);
-    expect(await second.store.listActive()).toEqual([]);
-  });
-
-  it('快速匹配终局归档暂时失败，恢复后在同一进程重试一次并移除活跃快照', async () => {
+      while (!h.onGameOver.mock.calls.length && h.timers.fireNext()) await pump();
+      expect(recordFinish).toHaveBeenCalledTimes(2);
+      expect(recordFinish.mock.calls[1]).toEqual(recordFinish.mock.calls[0]);
+      expect(finish).toHaveBeenCalledOnce();
+      expect(h.onGameOver).toHaveBeenCalledOnce();
+      expect(await h.svc.matchSettlement(id)).toBe('settled');
+      expect(await h.store.listActive()).toEqual([]);
+      h.svc.shutdown();
+    },
+  );
+  it('好友房已通知终局并移除房间后，数据库恢复仍会补写结果', async () => {
     const h = makeHarness();
     const recordFinish = vi
       .spyOn(h.archive, 'recordFinish')
-      .mockRejectedValueOnce(new Error('pg down'));
-    await h.svc.createMatchedMatch('matched-id', makeRoom(4).players);
-    for (let i = 0; i < 20_000 && h.onGameOver.mock.calls.length === 0; i++) {
+      .mockRejectedValue(new Error('pg down'));
+    const id = await h.svc.createFromRoom(makeRoom(4));
+    for (let i = 0; i < 20_000 && h.svc.get(id); i++) {
       await pump();
       h.timers.fireNext();
     }
-    expect(recordFinish).toHaveBeenCalledTimes(2);
-    expect(h.onGameOver).toHaveBeenCalledTimes(1);
+    expect(h.svc.get(id)).toBeNull();
+    expect(h.onGameOver).toHaveBeenCalledOnce();
+    expect(await h.svc.matchSettlement(id)).toBe('pending');
+    expect(await h.store.listActive()).toEqual([id]);
+
+    recordFinish.mockRestore();
+    expect(h.timers.fireNext()).toBe(true);
+    await pump();
+    expect((await h.archive.matchInfo(id))?.endedAt).toBeInstanceOf(Date);
     expect(await h.store.listActive()).toEqual([]);
+    expect(h.onGameOver).toHaveBeenCalledOnce();
     h.svc.shutdown();
   });
 });

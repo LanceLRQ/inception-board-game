@@ -13,7 +13,7 @@ export type DicePurpose = DiceResume['purpose'];
 
 /** 续接参数：掷完后按它接着结算；可能含秘密，不进视图 */
 export type DiceResume =
-  /** SHOOT 类：目标掷，天蝎·毒针、金牛·号角的骰子由射手掷，随同一次掷出 */
+  /** SHOOT 类：目标掷（发动毒针时由目标掷两颗）；号角再开一道由射手掷的闸门 */
   | {
       purpose: 'shoot';
       shooterID: string;
@@ -21,6 +21,10 @@ export type DiceResume =
       cardId: CardID | null;
       deathFaces: number[];
       opts: ShootVariantOpts;
+      scorpius?: true;
+      /** 号角的第二道闸门保留目标的最终点数。 */
+      hornTargetRoll?: number;
+      world?: 'imperial';
     }
   /** 意念判官·定罪：目标掷 2 颗，掷完由射手挑 1 颗 */
   | {
@@ -32,7 +36,7 @@ export type DiceResume =
       extraOnMove: ShootVariantOpts['extraOnMove'];
     }
   /** 皇城世界观视为 SHOOT：目标掷，金牛·号角的骰子由射手掷 */
-  | { purpose: 'imperial'; shooterID: string; targetID: string }
+  | { purpose: 'imperial'; shooterID: string; targetID: string; scorpius?: true }
   /** 金星·镜界复制 SHOOT：目标掷 */
   | { purpose: 'venusMirror'; selfID: string; targetID: string; discardedCardIds: CardID[] }
   /** 冥王星·地狱：盗梦者抽牌数按骰子 */
@@ -53,6 +57,9 @@ export type DiceResume =
       coinVaultLayer: number | null;
       unlockerID: string | null;
     };
+
+export type ShootDiceResume = Extract<DiceResume, { purpose: 'shoot' }>;
+export type ShootChoiceResume = Extract<DiceResume, { purpose: 'shoot' | 'imperial' }>;
 
 export interface PendingDiceRoll {
   /** 第几次掷骰（递增，与 lastDiceRoll.id 同一序列） */

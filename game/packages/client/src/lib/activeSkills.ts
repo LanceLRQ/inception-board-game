@@ -176,6 +176,7 @@ export interface SkillLayerInfo {
 }
 
 export interface ActiveSkillContext {
+  readonly mazedPlayerID?: string | null;
   readonly characterId: string;
   readonly turnPhase: string;
   readonly isHumanTurn: boolean;
@@ -219,8 +220,6 @@ export interface ActiveSkillContext {
   readonly marsBattlefieldActive?: boolean;
   /** 本人整局的技能使用次数（棋局·易位按整局限次） */
   readonly skillUsedThisGame?: Record<string, number>;
-  /** 还没打开的金库数量（棋局·易位至少要 2 个） */
-  readonly unopenedVaults?: number;
   /** 本回合已打出的牌（公开；水瓶·凝聚、金星·镜界复制据此判断） */
   readonly playedCards?: readonly string[];
   /** 已弃掉（含发动过）的梦魇牌张数（公开；白羊·闪耀据此决定最多多抽几张） */
@@ -787,7 +786,9 @@ export const BLACK_HOLE_ABSORB: ActiveSkillDescriptor = {
   usage: { key: 'thief_black_hole.skill_1', limit: 1 },
   layerChoices: (ctx) =>
     adjacentLayersOf(ctx.humanLayer).filter((layer) =>
-      (ctx.layers?.[layer]?.playersInLayer ?? []).some((id) => ctx.players?.[id]?.isAlive),
+      (ctx.layers?.[layer]?.playersInLayer ?? []).some(
+        (id) => id !== ctx.mazedPlayerID && ctx.players?.[id]?.isAlive,
+      ),
     ),
   blocked: (ctx) =>
     BLACK_HOLE_ABSORB.layerChoices!(ctx, null).length > 0 ? null : reason('noAdjacentPlayers'),
@@ -932,20 +933,6 @@ export const MARS_KILL: ActiveSkillDescriptor = {
   },
 };
 
-// 棋局·易位：不在技能面板里选参数，点了之后由对局界面打开金库交换弹窗（见 useMatchController 的 invoke）
-// 对照：docs/manual/06-dream-master.md 棋局 + 引擎的 useChessTranspose（每局 2 次，至少 2 个未开金库）
-export const CHESS_TRANSPOSE: ActiveSkillDescriptor = {
-  id: 'dm_chess.skill_0',
-  characterId: 'dm_chess',
-  move: 'useChessTranspose',
-  nameKey: 'skill.dm_chess.skill_0.name',
-  descKey: 'skill.dm_chess.skill_0.desc',
-  argKind: 'none',
-  extraCheck: (ctx) => isMasterSeat(ctx),
-  usage: { key: 'dm_chess.skill_0', limit: 2, scope: 'game' },
-  blocked: (ctx) => ((ctx.unopenedVaults ?? 0) >= 2 ? null : reason('noVaultPair')),
-};
-
 // 冥王星·业火：弃 1 张手牌，令所有手牌不足 2 张的存活盗梦者各抽 2 张；不限次数，但必须有这样的人
 export const PLUTO_BURNING: ActiveSkillDescriptor = {
   id: 'dm_pluto_hell.skill_0',
@@ -956,7 +943,7 @@ export const PLUTO_BURNING: ActiveSkillDescriptor = {
   argKind: 'handCard',
   extraCheck: (ctx) => isMasterSeat(ctx) && ctx.hand.length > 0,
   blocked: (ctx) => {
-    const lowHand = outwardThieves(ctx, (p) => p.handCount < 2);
+    const lowHand = outwardThieves(ctx, (p, id) => id !== ctx.mazedPlayerID && p.handCount < 2);
     return lowHand !== null && lowHand.length === 0 ? reason('noPlutoTarget') : null;
   },
 };
@@ -1038,7 +1025,6 @@ const ALL_DESCRIPTORS: readonly ActiveSkillDescriptor[] = [
   PLUTO_BURNING,
   FORTRESS_COLDNESS,
   MARS_KILL,
-  CHESS_TRANSPOSE,
   SATURN_FREE_MOVE,
   IMPERIAL_WORLD_SHOOT,
   MASTER_DISCARD_NIGHTMARE,
@@ -1087,8 +1073,10 @@ export function targetIdsFor(
   ctx: ActiveSkillContext,
   aliveIds: readonly string[],
   lostIds: readonly string[],
+  picks?: SkillPicks,
 ): readonly string[] {
-  return skill.targets?.(ctx) ?? targetIdsForSkill(skill, aliveIds, lostIds);
+  const targets = skill.targets?.(ctx, picks) ?? targetIdsForSkill(skill, aliveIds, lostIds);
+  return targets.filter((id) => id !== ctx.mazedPlayerID);
 }
 
 /** 一个技能此刻可选的层；描述符没声明就是 1–4 */
@@ -1135,7 +1123,14 @@ export function getSkillEntries(ctx: ActiveSkillContext): SkillEntry[] {
 
     const usage = skillUsage(d, ctx);
     let blockedBy: SkillReason | null = null;
-    if (usage && usage.used >= usage.limit) {
+    if (
+      ctx.seat &&
+      ctx.mazedPlayerID === ctx.seat &&
+      d.move !== 'masterActivateNightmare' &&
+      d.move !== 'masterDiscardNightmare'
+    ) {
+      blockedBy = reason('maze');
+    } else if (usage && usage.used >= usage.limit) {
       blockedBy =
         usage.limit === 0 && d.usage?.noQuota
           ? d.usage.noQuota
@@ -1144,7 +1139,8 @@ export function getSkillEntries(ctx: ActiveSkillContext): SkillEntry[] {
     if (!blockedBy && d.blocked) blockedBy = d.blocked(ctx);
     if (!blockedBy && NEEDS_TARGET.includes(d.argKind)) {
       const targets = d.targets?.(ctx);
-      if (targets && targets.length === 0) blockedBy = reason('noTarget');
+      if (targets && !targets.some((id) => id !== ctx.mazedPlayerID))
+        blockedBy = reason('noTarget');
     }
     const explicit = d.remaining?.(ctx);
     const remaining = explicit ?? (usage ? Math.max(0, usage.limit - usage.used) : null);

@@ -17,6 +17,7 @@
 // 不覆盖：不打出牌的「视为 SHOOT」（哈雷·冲击、要塞·冷酷、皇城世界观）、格林射线·缉捕（把牌当代价弃掉再执行效果）、
 //         露娜·月蚀 / 雅典娜·惊叹等技能击杀、梦主的梦境窥视②（出牌者是梦主，本来就不满足「盗梦者」）。
 
+import { isMazeSkillDisabled } from './maze.js';
 import type { CardID } from '@icgame/shared';
 import type { SetupState } from '../setup.js';
 import {
@@ -86,7 +87,7 @@ export function findAthenaWitResponder(
   const cardId = args[spec.card];
   if (typeof cardId !== 'string') return null;
   for (const targetID of spec.targets(args)) {
-    if (targetID === userID) continue;
+    if (targetID === userID || isMazeSkillDisabled(G, targetID)) continue;
     const athena = G.players[targetID];
     if (!athena || !athena.isAlive || athena.characterId !== 'thief_athena') continue;
     if (athena.currentLayer !== user.currentLayer) continue;

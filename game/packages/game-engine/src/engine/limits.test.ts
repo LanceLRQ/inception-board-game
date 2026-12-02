@@ -8,8 +8,10 @@ import type { SetupState } from '../setup.js';
 import { scenarioActionPhase } from '../testing/scenarios.js';
 import {
   getDiscardRequired,
+  getDrawTimeoutMs,
   getEffectiveMaxUnlockPerTurn,
   getHandLimit,
+  hasAvailableDrawSkill,
   getTurnDrawCount,
   needsPlutoHellRoll,
 } from './limits.js';
@@ -225,5 +227,68 @@ describe('getEffectiveMaxUnlockPerTurn', () => {
 
   it('其他梦主：沿用原始值', () => {
     expect(getEffectiveMaxUnlockPerTurn(scenarioActionPhase(), 1)).toBe(1);
+  });
+});
+
+describe('抽牌时限只延长实际能发动的选择', () => {
+  const draw = (character: CardID) => ({
+    ...setCharacter(scenarioActionPhase(), 'p1', character),
+    turnPhase: 'draw' as const,
+  });
+  const maze = (state: SetupState, id: string) => ({
+    ...state,
+    mazeState: { mazedPlayerID: id, untilTurnNumber: 2 },
+  });
+
+  it('判定针对当前玩家可实际执行选择的抽牌阶段', () => {
+    const joker = draw('thief_joker');
+    expect(hasAvailableDrawSkill(joker, 'p1')).toBe(true);
+    expect(hasAvailableDrawSkill({ ...joker, phase: 'setup' }, 'p1')).toBe(false);
+    expect(hasAvailableDrawSkill({ ...joker, turnPhase: 'action' }, 'p1')).toBe(false);
+    expect(hasAvailableDrawSkill({ ...joker, currentPlayerID: 'p2' }, 'p1')).toBe(false);
+    expect(
+      hasAvailableDrawSkill(
+        {
+          ...joker,
+          pendingBlackHoleLevy: {
+            blackHoleID: 'p1',
+            waiting: ['p2'],
+          },
+        },
+        'p1',
+      ),
+    ).toBe(false);
+  });
+
+  it('黑天鹅需要手牌、次数与能接收的盗梦者', () => {
+    const swan = setHandSize(draw('thief_black_swan'), 'p1', 1);
+    expect(getDrawTimeoutMs(swan)).toBe(30_000);
+    expect(getDrawTimeoutMs(setHandSize(swan, 'p1', 0))).toBe(5_000);
+    expect(getDrawTimeoutMs(maze(swan, 'p2'))).toBe(5_000);
+    expect(getDrawTimeoutMs(killPlayer(swan, 'p2'))).toBe(5_000);
+    swan.players.p1!.skillUsedThisTurn['thief_black_swan.skill_0'] = 1;
+    expect(getDrawTimeoutMs(swan)).toBe(5_000);
+  });
+
+  it('黑洞需要同层有手牌的交牌者与剩余次数', () => {
+    const hole = setHandSize(setHandSize(draw('thief_black_hole'), 'p2', 0), 'pM', 1);
+    expect(getDrawTimeoutMs(hole)).toBe(30_000);
+    expect(getDrawTimeoutMs(moveToLayer(hole, 'pM', 2))).toBe(5_000);
+    expect(getDrawTimeoutMs(maze(hole, 'pM'))).toBe(5_000);
+    expect(getDrawTimeoutMs(setHandSize(hole, 'pM', 0))).toBe(5_000);
+    hole.players.p1!.skillUsedThisTurn['thief_black_hole.skill_0'] = 1;
+    expect(getDrawTimeoutMs(hole)).toBe(5_000);
+  });
+
+  it('白羊须有可选张数，小丑须存活且技能未被迷宫停用，被动加抽使用普通时限', () => {
+    const aries = draw('thief_aries');
+    expect(getDrawTimeoutMs(aries)).toBe(5_000);
+    aries.usedNightmareIds.push('nightmare_echo');
+    expect(getDrawTimeoutMs(aries)).toBe(30_000);
+    const joker = draw('thief_joker');
+    expect(getDrawTimeoutMs(joker)).toBe(30_000);
+    expect(getDrawTimeoutMs(maze(joker, 'p1'))).toBe(5_000);
+    expect(getDrawTimeoutMs(killPlayer(joker, 'p1'))).toBe(5_000);
+    expect(getDrawTimeoutMs(draw('thief_cancer'))).toBe(5_000);
   });
 });

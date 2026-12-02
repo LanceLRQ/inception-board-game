@@ -9,7 +9,6 @@
 /** 引擎里没有可用的实现：没有任何代码，或只有没人调用的纯函数 */
 export const SKILLS_NOT_IMPLEMENTED: Readonly<Record<string, string>> = {
   'thief_apollo.skill_1': '日冕：引擎里没有任何实现，只有崇拜（skill_0）',
-  'thief_green_ray.skill_1': '信念：引擎里没有任何实现，只有缉捕（skill_0）',
 };
 
 /** 效果已在引擎里生效，但以梦主 / 角色 id 内联判断，没有以配置标识登记的入口 */

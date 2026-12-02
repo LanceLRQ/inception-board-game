@@ -343,13 +343,7 @@ export class MatchService {
     }
     if (state.ctx.gameover !== undefined) {
       logger.info({ matchID, stateID: state.stateID }, 'restored match already over');
-      await this.finishMatch(
-        matchID,
-        state,
-        snapshot.seats,
-        new Date(snapshot.updatedAt),
-        snapshot.mode,
-      );
+      await this.finishMatch(matchID, state, snapshot.seats, new Date(snapshot.updatedAt));
       return 'finished';
     }
 
@@ -499,7 +493,7 @@ export class MatchService {
         await deps.onStep(matchID, output);
       },
       onGameOver: (final): Promise<void> =>
-        this.finishMatch(matchID, final, room.seats(), new Date(lastSavedAt), mode, room),
+        this.finishMatch(matchID, final, room.seats(), new Date(lastSavedAt), room),
       isTakenOver: (seat) => deps.bot.isBotControlled(matchID, seat),
       isAbandoned: (seat) => deps.bot.isPastDisconnectDeadline(matchID, seat),
       onSeatActivity: (seat, kind) => {
@@ -530,30 +524,17 @@ export class MatchService {
     room.start();
   }
 
-  /** 对局结束：归档 → 存储 → Bot 管理器 → 通知；每一步失败只记 ERROR 并继续 */
+  /** 对局结束时按步骤顺序归档，成功后清理活跃快照；超时后队列继续重试。 */
   private async finishMatch(
     matchID: string,
     final: MatchState<SetupState>,
     seats: readonly RoomSeat[],
     endedAt: Date,
-    mode?: MatchSnapshot['mode'],
     room?: MatchRoom,
   ): Promise<void> {
     const { deps } = this;
-    if (mode === 'matchmaking') {
-      this.archiver.enqueueFinish(matchID, final, seats, endedAt, () => deps.store.finish(matchID));
-      await this.archiver.drain(matchID);
-    } else {
-      // 先等这一局的步骤全部落库，再写结束信息。
-      try {
-        if (await this.archiver.drain(matchID)) {
-          await deps.archive.recordFinish(matchID, final, seats);
-          await deps.store.finish(matchID);
-        }
-      } catch (err) {
-        logger.error({ matchID, err }, 'match settlement failed, keeping match active for retry');
-      }
-    }
+    this.archiver.enqueueFinish(matchID, final, seats, endedAt, () => deps.store.finish(matchID));
+    await this.archiver.drain(matchID);
     this.safely(matchID, 'bot dispose', () => deps.bot.disposeMatch(matchID));
     try {
       await deps.onGameOver(matchID, final);

@@ -1,10 +1,10 @@
 // 轮到本人应答的待决情形：从按座位裁剪的视图推导「现在要应答什么、有哪些合法选项、点下去发哪个 move」。
 //
-// 覆盖十种需要本人做选择的待决状态：
+// 涵盖以下需要本人做选择的待决状态：
 //   被 SHOOT 时的响应（双鱼·游离 / 恐怖分子·狂热）、天秤·平衡（分牌 / 挑一份）、
 //   意念判官·定罪（二选一骰值）、处女·完美（三选一）、白羊·星尘（发动或弃掉梦魇）、
 //   黑洞·吞噬（同层有手牌的人各交 1 张）、达尔文·淘汰（选 2 张放回牌库顶）、雅典娜·急智（从弃牌堆选 1 张或放弃）、
-//   土星·律令（别人打出行动牌后，梦主弃 1 张同名手牌抵消它，或不抵消）。
+//   土星·律令（梦主弃 1 张同名牌抵消或放过）、射手的可选技能、被击杀者交牌及梦魇解封。
 // 只读视图里对本人可见的字段；点名对本人不可见（视图里为 null）时一律视为不是本人。
 // 引擎不支持的选项不给：可复活的目标、可传送的层、双鱼能否闪避等都按引擎守卫的同一口径推导。
 //
@@ -16,7 +16,12 @@
 import type { MatchView } from '@icgame/game-engine';
 import { isSameNameCard, type CardID } from '@icgame/shared';
 import { handCardsAt, validHandPicks } from '../../../lib/handPick';
-import { nightmareParamKind, plagueCandidates } from '../../../lib/nightmareParams';
+import {
+  nightmareParamKind,
+  nightmareParamsOf,
+  plagueCandidates,
+  type NightmareParamKind,
+} from '../../../lib/nightmareParams';
 
 export type AwaitedKind =
   | 'shoot-evade'
@@ -29,7 +34,11 @@ export type AwaitedKind =
   | 'levy'
   | 'darwin'
   | 'athena'
-  | 'saturn';
+  | 'saturn'
+  | 'shoot-skill'
+  | 'kill-handover'
+  | 'nightmare-unlock'
+  | 'nightmare-params';
 
 /** SHOOT 一次结算的结果 */
 export type ShootResult = 'kill' | 'move' | 'miss';
@@ -165,6 +174,30 @@ export interface SaturnAwaited {
 }
 
 export type MineAwaited =
+  | {
+      readonly mine: true;
+      readonly kind: 'shoot-skill';
+      readonly skill: NonNullable<NonNullable<MatchView['pendingShootSkillChoice']>['kind']>;
+      readonly targetID: string;
+      readonly roll: number | null;
+      readonly targetHandCount: number;
+    }
+  | {
+      readonly mine: true;
+      readonly kind: 'kill-handover';
+      readonly killerID: string;
+      readonly count: number;
+      readonly hand: readonly string[];
+    }
+  | {
+      readonly mine: true;
+      readonly kind: 'nightmare-unlock' | 'nightmare-params';
+      readonly layer: number;
+      readonly nightmareId: string;
+      readonly params: NightmareParamKind;
+      readonly candidates: readonly string[];
+      readonly bribePoolCount: number;
+    }
   | ShootEvadeAwaited
   | ShootZealotAwaited
   | LibraSplitAwaited
@@ -220,6 +253,62 @@ function handOf(view: MatchView, seat: string): readonly string[] | null {
  */
 export function awaitedResponse(view: MatchView, seat: string | null): AwaitedResponse | null {
   const me = seat === null ? undefined : view.players[seat];
+
+  // docs/manual/03-game-flow.md:53-55，被击杀者从本人的手牌中交付指定张数。
+  const handover = view.pendingKillHandover;
+  if (handover) {
+    if (seat !== handover.victimID) return other;
+    const hand = handOf(view, seat);
+    if (!hand) return other;
+    return {
+      mine: true,
+      kind: 'kill-handover',
+      killerID: handover.killerID,
+      count: handover.count,
+      hand,
+    };
+  }
+
+  // docs/manual/05-dream-thieves.md:75-79、125-128、294-300。技能种类仅射手可见。
+  const skill = view.pendingShootSkillChoice;
+  if (skill) {
+    if (seat !== skill.shooterID || skill.kind === null) return other;
+    return {
+      mine: true,
+      kind: 'shoot-skill',
+      skill: skill.kind,
+      targetID: skill.targetPlayerID,
+      roll: skill.roll,
+      targetHandCount: view.players[skill.targetPlayerID]!.handCount,
+    };
+  }
+
+  // docs/manual/04-action-cards.md:216-220，出牌者选择发动或弃掉；梦魇指定梦主的参数由梦主填写。
+  const nightmare = view.pendingNightmareUnlock ?? view.pendingNightmareParams;
+  if (nightmare) {
+    const unlock = view.pendingNightmareUnlock;
+    if (seat !== (unlock?.playerID ?? view.dreamMasterID)) return other;
+    const params = seat === view.dreamMasterID ? nightmareParamKind(nightmare.nightmareId) : 'none';
+    return {
+      mine: true,
+      kind: unlock ? 'nightmare-unlock' : 'nightmare-params',
+      layer: nightmare.layer,
+      nightmareId: nightmare.nightmareId,
+      params,
+      candidates:
+        params === 'plague'
+          ? plagueCandidates(
+              view.layers[nightmare.layer]?.playersInLayer ?? [],
+              view.players,
+              view.dreamMasterID,
+            )
+          : [],
+      bribePoolCount: view.bribePool.filter((b) => b.status === 'inPool').length,
+    };
+  }
+
+  // 这些状态各用自己的弹窗。应答中的白羊等非阻塞技能等它们结算后再展示。
+  if (view.pendingChessTranspose || view.pendingGravity || view.pendingDiceRoll) return null;
 
   const shoot = view.pendingShootResponse;
   if (shoot) {
@@ -289,7 +378,7 @@ export function awaitedResponse(view: MatchView, seat: string | null): AwaitedRe
     const alive = me?.isAlive === true;
     const reviveTargets = alive
       ? Object.values(view.players)
-          .filter((p) => !p.isAlive && p.id !== seat)
+          .filter((p) => !p.isAlive && p.id !== seat && p.id !== view.mazeState?.mazedPlayerID)
           .map((p) => p.id)
       : [];
     return {
@@ -389,7 +478,9 @@ export type AwaitedSheet =
   | 'levy-give'
   | 'darwin-return'
   | 'athena-pick'
-  | 'saturn-pick';
+  | 'saturn-pick'
+  | 'kill-handover'
+  | 'nightmare-params';
 
 /** 点击一个操作按钮的效果：直接发 move，或打开弹窗 */
 export type AwaitedEffect =
@@ -422,6 +513,69 @@ const sheet = (name: AwaitedSheet): AwaitedEffect => ({ type: 'sheet', sheet: na
 /** 本人应答时窗口 / 响应条上的按钮；按钮顺序即界面顺序 */
 export function awaitedActions(awaited: MineAwaited): AwaitedAction[] {
   switch (awaited.kind) {
+    case 'shoot-skill':
+      return [
+        {
+          id: 'activate',
+          labelKey: 'awaited.shootSkill.activate',
+          tone: 'primary',
+          disabled: false,
+          decline: false,
+          effect: move('respondShootSkillChoice', true),
+        },
+        {
+          id: 'pass',
+          labelKey: 'awaited.shootSkill.pass',
+          tone: 'plain',
+          disabled: false,
+          decline: true,
+          effect: move('respondShootSkillChoice', false),
+        },
+      ];
+    case 'kill-handover':
+      return [
+        {
+          id: 'give',
+          labelKey: 'awaited.handover.open',
+          tone: 'primary',
+          disabled: false,
+          decline: false,
+          effect: sheet('kill-handover'),
+        },
+      ];
+    case 'nightmare-params':
+      return [
+        {
+          id: 'choose',
+          labelKey: 'awaited.nightmare.choose',
+          tone: 'primary',
+          disabled: false,
+          decline: false,
+          effect: sheet('nightmare-params'),
+        },
+      ];
+    case 'nightmare-unlock':
+      return [
+        {
+          id: 'activate',
+          labelKey: 'awaited.aries.activate',
+          tone: 'primary',
+          disabled: false,
+          decline: false,
+          effect:
+            awaited.params === 'none'
+              ? move('respondNightmareUnlock', 'activate')
+              : sheet('nightmare-params'),
+        },
+        {
+          id: 'discard',
+          labelKey: 'awaited.aries.discard',
+          tone: 'plain',
+          disabled: false,
+          decline: false,
+          effect: move('respondNightmareUnlock', 'discard'),
+        },
+      ];
     case 'shoot-evade':
       return [
         {
@@ -640,7 +794,7 @@ export interface AwaitedDraft {
   readonly bribed: readonly string[];
   /** 黑洞·吞噬：选中要交出的手牌位置 */
   readonly giveIndex: number | null;
-  /** 达尔文·淘汰：选中要放回的手牌位置，按选择顺序（第 1 张放在牌库最顶） */
+  /** 达尔文放回或击杀交出的手牌位置；达尔文先选的在牌库最顶。 */
   readonly returnPicks: readonly number[];
   /** 雅典娜·急智：选中的弃牌堆里的牌 */
   readonly athenaCard: string | null;
@@ -745,13 +899,30 @@ export function sheetCommand(
       const card = awaited.hand[draft.giveIndex];
       return card === undefined ? null : { move: 'respondBlackHoleLevy', args: [card] };
     }
+    case 'nightmare-params': {
+      if (awaited.kind !== 'nightmare-params' && awaited.kind !== 'nightmare-unlock') return null;
+      const params = nightmareParamsOf(awaited.params, draft);
+      if (!params) return null;
+      return awaited.kind === 'nightmare-unlock'
+        ? { move: 'respondNightmareUnlock', args: ['activate', params] }
+        : { move: 'resolveNightmareParams', args: [params] };
+    }
+    case 'kill-handover':
     case 'darwin-return': {
-      if (awaited.kind !== 'darwin') return null;
+      if (
+        !(sheetName === 'kill-handover' && awaited.kind === 'kill-handover') &&
+        !(sheetName === 'darwin-return' && awaited.kind === 'darwin')
+      )
+        return null;
+      const count = awaited.kind === 'kill-handover' ? awaited.count : DARWIN_RETURN_COUNT;
       const picks = validHandPicks(draft.returnPicks, awaited.hand.length);
-      if (picks.length !== DARWIN_RETURN_COUNT || picks.length !== draft.returnPicks.length) {
+      if (picks.length !== count || picks.length !== draft.returnPicks.length) {
         return null;
       }
-      return { move: 'respondDarwinReturn', args: [handCardsAt(awaited.hand, picks)] };
+      return {
+        move: awaited.kind === 'kill-handover' ? 'respondKillHandover' : 'respondDarwinReturn',
+        args: [handCardsAt(awaited.hand, picks)],
+      };
     }
     case 'athena-pick': {
       if (awaited.kind !== 'athena' || draft.athenaCard === null) return null;
@@ -778,6 +949,13 @@ export function libraPickCommand(pick: 'pile1' | 'pile2'): AwaitedCommand {
 export function awaitedKey(awaited: MineAwaited | null, turnNumber: number): string | null {
   if (awaited === null) return null;
   switch (awaited.kind) {
+    case 'kill-handover':
+      return `${awaited.kind}|${turnNumber}|${awaited.killerID}|${awaited.count}|${awaited.hand.join(',')}`;
+    case 'shoot-skill':
+      return `${awaited.kind}|${turnNumber}|${awaited.skill}|${awaited.targetID}|${awaited.roll}`;
+    case 'nightmare-unlock':
+    case 'nightmare-params':
+      return `${awaited.kind}|${turnNumber}|${awaited.layer}|${awaited.nightmareId}`;
     case 'shoot-evade':
     case 'shoot-zealot':
       return `${awaited.kind}|${turnNumber}|${awaited.shooterID}|${awaited.cardId}`;

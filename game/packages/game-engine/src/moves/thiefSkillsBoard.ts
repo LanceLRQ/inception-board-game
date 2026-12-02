@@ -166,13 +166,14 @@ export const thiefBoardSkillMoves = {
       if (!self.hand.includes(discardCardId)) return INVALID_MOVE;
       // 卡面没有「限一次」，不限次数；代价是每次弃 1 张 SHOOT 类牌
       let s = discardCard(G, ctx.currentPlayer, discardCardId);
-      // untilTurnNumber 取 target 的"下个回合 turnNumber"。简化：当前 turnNumber + N（N=玩家数）
-      // 真实场景：迷宫维持到 target 下个回合 turnEnd；MVP 用 (G.turnNumber + playerOrder.length) 估算
+      const seats = G.playerOrder;
+      const turnsToTarget =
+        (seats.indexOf(targetID) - seats.indexOf(ctx.currentPlayer) + seats.length) % seats.length;
       s = {
         ...s,
         mazeState: {
           mazedPlayerID: targetID,
-          untilTurnNumber: G.turnNumber + G.playerOrder.length,
+          untilTurnNumber: G.turnNumber + turnsToTarget,
         },
       };
       return incrementMoveCounter(s);

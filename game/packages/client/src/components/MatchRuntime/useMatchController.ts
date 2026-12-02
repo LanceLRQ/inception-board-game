@@ -26,12 +26,7 @@ import {
   bribeHolderIds,
   derivePlayRules,
   buildActiveSkillContext,
-  chessAvailable,
-  chessDialogOpen,
-  type ChessDialogChoice,
-  unopenedVaultCount,
   buildPlayArgs,
-  CHESS_SKILL_ID,
   commitPlanFor,
   decreeApplicable,
   decreeCardsIn,
@@ -43,6 +38,7 @@ import {
   effectiveDiscardSelection,
   effectivePendingPlay,
   gravityCurrentPicker,
+  pendingTurnDecision,
   handCardMode,
   nicknameMap,
   pendingPlayFor,
@@ -108,7 +104,7 @@ export function useMatchController(source: MatchSource): MatchController {
       const outcome = await sourceMakeMove(move, args);
       if (!outcome.ok) {
         logger.warn('game/move', 'move rejected', { move, code: outcome.code });
-        const key = opts?.silent ? null : rejectMessage(outcome.code);
+        const key = rejectMessage(outcome.code, move, opts?.silent);
         if (key) toast.warn(t(key));
       }
       return outcome;
@@ -156,13 +152,14 @@ export function useMatchController(source: MatchSource): MatchController {
   const turnPhase = (G?.turnPhase as string) ?? '';
   const currentPlayerID = (ctx?.currentPlayer as string) ?? '';
   const isMyTurn = mySeat !== null && currentPlayerID === mySeat;
+  const actionsBlocked = pendingTurnDecision(G);
+  const canPlayThisTurn = isMyTurn && !actionsBlocked;
   const players = G?.players;
   const otherTurn = otherTurnLabel(
     seatById.get(currentPlayerID),
     (players?.[currentPlayerID]?.nickname as string | undefined) ?? currentPlayerID,
   );
   const humanPlayer = mySeat === null ? undefined : players?.[mySeat];
-  const vaultsRaw = G?.vaults;
   const dreamMasterID = (G?.dreamMasterID as string) ?? '';
   // 本人出牌的一方；单独算成字符串，免得依赖下面那个会传给别的函数的规则对象
   const playRole: PlayRole = mySeat !== null && mySeat === dreamMasterID ? 'master' : 'thief';
@@ -223,37 +220,11 @@ export function useMatchController(source: MatchSource): MatchController {
   );
   const confirmGravity = useCallback(async () => {
     if (!gravityPicker || gravityPicker.targets.length < 1) return;
-    await makeMove('playGravity', [gravityPicker.card, [...gravityPicker.targets]]);
-    setGravityPicker(null);
+    const outcome = await makeMove('playGravity', [gravityPicker.card, [...gravityPicker.targets]]);
+    if (outcome.ok) setGravityPicker(null);
   }, [gravityPicker, makeMove, setGravityPicker]);
 
-  // 棋局·易位：选中的 2 个金库索引，以及本回合对弹窗做过的处理（关闭 / 主动打开）
-  const [chessPick, setChessPick] = useState<number[]>([]);
-  const [chessChoice, setChessChoice] = useState<ChessDialogChoice | null>(null);
   const humanCharacterId = (humanPlayer?.characterId as string) ?? '';
-
-  const toggleChessPick = useCallback(
-    (idx: number) => {
-      setChessPick((prev) => toggleKeepLastTwo(prev, idx));
-    },
-    [setChessPick],
-  );
-
-  // 本回合关闭弹窗：不再自动弹出，之后仍可从技能入口主动打开
-  const dismissChess = useCallback(() => {
-    setChessPick([]);
-    setChessChoice({ turn: turnNumber, mode: 'dismissed' });
-  }, [turnNumber]);
-  const showChess = useCallback(() => {
-    setChessPick([]);
-    setChessChoice({ turn: turnNumber, mode: 'shown' });
-  }, [turnNumber]);
-  const confirmChessTranspose = useCallback(async () => {
-    if (chessPick.length !== 2) return;
-    const outcome = await makeMove('useChessTranspose', [chessPick[0], chessPick[1]]);
-    setChessPick([]);
-    if (outcome.ok) setChessChoice({ turn: turnNumber, mode: 'dismissed' });
-  }, [chessPick, makeMove, setChessPick, turnNumber]);
 
   // 贿赂派发没有常驻主动入口：仅在盗梦者使用【梦境窥视】（MasterPeekBribeDialog）
   // 或打开金币金库（MasterNightmareDecisionDialog 三选一）时，由梦主应答。
@@ -263,11 +234,12 @@ export function useMatchController(source: MatchSource): MatchController {
 
   // 有效的 pendingPlay：card 必须在当前手牌且仍是 action 阶段
   const effectivePending = adaptPlayForCharacter(
-    effectivePendingPlay(pendingPlay, turnPhase, isMyTurn, humanHand),
-    humanCharacterId,
+    effectivePendingPlay(pendingPlay, turnPhase, canPlayThisTurn, humanHand),
+    playRules.mazed ? '' : humanCharacterId,
   );
   // 射手·禁足只对普通 SHOOT（playShoot）生效，且要选了目标玩家的出牌意图
   const preventMoveApplicable =
+    !playRules.mazed &&
     humanCharacterId === 'thief_sagittarius' &&
     effectivePending?.move === 'playShoot' &&
     effectivePending.needsTarget === 'player';
@@ -282,7 +254,8 @@ export function useMatchController(source: MatchSource): MatchController {
 
       // SHOOT·梦境穿梭剂：进入 mode 选择
       if (card === 'action_shoot_dream_transit') {
-        setDreamTransitPicker(card);
+        if (playRules.mazed) setPendingPlay(dreamTransitPending(card, 'shoot'));
+        else setDreamTransitPicker(card);
         return;
       }
       // 万有引力：进入多目标选择
@@ -294,7 +267,7 @@ export function useMatchController(source: MatchSource): MatchController {
       if (!next) return;
       setPendingPlay(next);
     },
-    [playRole, setDreamTransitPicker, setGravityPicker, setPendingPlay],
+    [playRole, playRules.mazed, setDreamTransitPicker, setGravityPicker, setPendingPlay],
   );
 
   const chooseDreamMode = useCallback(
@@ -316,7 +289,7 @@ export function useMatchController(source: MatchSource): MatchController {
   const confirmPlayTargetPlayer = useCallback(
     async (targetPlayerID: string) => {
       if (!effectivePending || effectivePending.needsTarget !== 'player') return;
-      await makeMove(
+      const outcome = await makeMove(
         effectivePending.move,
         buildPlayArgs(
           effectivePending,
@@ -325,6 +298,7 @@ export function useMatchController(source: MatchSource): MatchController {
           preventMoveApplicable && preventMovePick,
         ),
       );
+      if (!outcome.ok) return;
       setPendingPlay(null);
       setDecreePick(null);
       setPreventMovePick(false);
@@ -343,8 +317,11 @@ export function useMatchController(source: MatchSource): MatchController {
   const confirmPlayTargetLayer = useCallback(
     async (targetLayer: number) => {
       if (!effectivePending || effectivePending.needsTarget !== 'layer') return;
-      await makeMove(effectivePending.move, buildPlayArgs(effectivePending, targetLayer));
-      setPendingPlay(null);
+      const outcome = await makeMove(
+        effectivePending.move,
+        buildPlayArgs(effectivePending, targetLayer),
+      );
+      if (outcome.ok) setPendingPlay(null);
     },
     [effectivePending, makeMove],
   );
@@ -365,9 +342,9 @@ export function useMatchController(source: MatchSource): MatchController {
     [isHumanGraftPending, graftPick, humanHand],
   );
 
-  // pendingGravity 人类 bonder 驱动池挑选
+  // docs/manual/04-action-cards.md:222-232，每次只由当前座位挑一张。
   const pendingGravity = G?.pendingGravity;
-  const isHumanGravityBonder = pendingGravity?.bonderPlayerID === mySeat;
+  const picker = gravityCurrentPicker(pendingGravity);
   const pickGravityCard = useCallback(
     async (cardId: string) => {
       await makeMove('resolveGravityPick', [cardId]);
@@ -394,7 +371,13 @@ export function useMatchController(source: MatchSource): MatchController {
     [overHand, turnNumber],
   );
 
-  const handModeInput = { turnPhase, isMyTurn, winner, overHand, rules: playRules };
+  const handModeInput = {
+    turnPhase,
+    isMyTurn: canPlayThisTurn,
+    winner,
+    overHand,
+    rules: playRules,
+  };
   const handItems = deriveHandItems(humanHand, {
     ...handModeInput,
     selectedDiscard: effectiveSelected,
@@ -409,7 +392,7 @@ export function useMatchController(source: MatchSource): MatchController {
   // 确认打出一张牌：无目标直接发 move；需要目标 / 穿梭剂 / 万有引力与一步出牌相同，进入各自的选择流程
   const commitPlay = useCallback(
     (card: string) => {
-      const input = { turnPhase, isMyTurn, winner, overHand, rules: playRules };
+      const input = { turnPhase, isMyTurn: canPlayThisTurn, winner, overHand, rules: playRules };
       if (!humanHand.includes(card) || handCardMode(card, input) !== 'play') return;
       const plan = commitPlanFor(card, playRole);
       if (!plan) return;
@@ -423,7 +406,7 @@ export function useMatchController(source: MatchSource): MatchController {
     [
       humanHand,
       turnPhase,
-      isMyTurn,
+      canPlayThisTurn,
       winner,
       overHand,
       playRules,
@@ -449,26 +432,16 @@ export function useMatchController(source: MatchSource): MatchController {
         }
       : null;
 
-  // 棋局·易位：只在行动阶段、没有别的待办占着界面时可用
   const hasOtherPending =
     effectivePending !== null ||
     dreamTransitPicker !== null ||
     gravityPicker !== null ||
     isHumanGraftPending ||
     G?.pendingUnlock != null ||
-    G?.pendingGravity != null ||
     G?.pendingResponseWindow != null ||
     G?.pendingShootMove != null ||
+    actionsBlocked ||
     response.awaited !== null;
-  const chessIsAvailable = chessAvailable({
-    characterId: humanCharacterId,
-    isMyTurn,
-    turnPhase,
-    winner,
-    busy: hasOtherPending,
-    usedThisGame: humanPlayer?.skillUsedThisGame?.[CHESS_SKILL_ID] ?? 0,
-    unopenedVaults: unopenedVaultCount(vaultsRaw ?? []),
-  });
 
   // 角色主动技能面板：对局结束不显示；非本人回合时面板里只会有「回合外也能发动」的技能
   // （空间女王·造物：任意玩家的弃牌阶段），其余由 getSkillEntries 按 isHumanTurn 过滤掉
@@ -480,11 +453,6 @@ export function useMatchController(source: MatchSource): MatchController {
       lostTargetIds: activeSkillLostTargetIds(players, mySeat),
       nicknames: nicknameMap(players),
       invoke: (skill: ActiveSkillDescriptor, args: unknown[]) => {
-        // 棋局·易位要先选两个金库，打开弹窗而不是直接发 move
-        if (skill.move === 'useChessTranspose') {
-          showChess();
-          return;
-        }
         logger.flow('game/move', 'active skill', { skill: skill.id, move: skill.move });
         void makeMove(skill.move, args);
       },
@@ -507,6 +475,7 @@ export function useMatchController(source: MatchSource): MatchController {
       G && mySeat !== null && players
         ? deriveDockEntries({
             seat: mySeat,
+            mazedPlayerID: G.mazeState?.mazedPlayerID ?? null,
             dreamMasterID,
             players,
             hand: humanHand,
@@ -521,22 +490,26 @@ export function useMatchController(source: MatchSource): MatchController {
   const reviveTargets = useMemo(
     () =>
       mySeat !== null && players
-        ? reviveTargetIds(players, mySeat).map((id) => ({
-            id,
-            name: (players[id]?.nickname as string | undefined) ?? id,
-          }))
+        ? reviveTargetIds(players, mySeat)
+            .filter((id) => id !== G?.mazeState?.mazedPlayerID)
+            .map((id) => ({
+              id,
+              name: (players[id]?.nickname as string | undefined) ?? id,
+            }))
         : [],
-    [mySeat, players],
+    [mySeat, players, G?.mazeState?.mazedPlayerID],
   );
   const tourRecipients = useMemo(
     () =>
       mySeat !== null && players
-        ? tourRecipientIds(players, mySeat, dreamMasterID).map((id) => ({
-            id,
-            name: (players[id]?.nickname as string | undefined) ?? id,
-          }))
+        ? tourRecipientIds(players, mySeat, dreamMasterID)
+            .filter((id) => id !== G?.mazeState?.mazedPlayerID)
+            .map((id) => ({
+              id,
+              name: (players[id]?.nickname as string | undefined) ?? id,
+            }))
         : [],
-    [mySeat, players, dreamMasterID],
+    [mySeat, players, dreamMasterID, G?.mazeState?.mazedPlayerID],
   );
   const passage = useMemo(
     () => (players ? isSecretPassageActive(players, dreamMasterID) : false),
@@ -776,6 +749,7 @@ export function useMatchController(source: MatchSource): MatchController {
       phase: turnPhase,
       currentSeat: currentPlayerID,
       isMine: isMyTurn,
+      actionsBlocked,
       otherTurn,
       deadlineSeconds,
       deadlineAt,
@@ -856,34 +830,22 @@ export function useMatchController(source: MatchSource): MatchController {
     gravity: {
       pickerOpen: gravityPicker != null && players != null,
       targets: gravityPicker?.targets ?? [],
-      options: Object.entries(players ?? {}).map(([id, p]) => ({
-        id,
-        name: p.nickname,
-        isAlive: p.isAlive as boolean,
-      })),
+      options: Object.entries(players ?? {})
+        .filter(([id]) => id !== G?.mazeState?.mazedPlayerID)
+        .map(([id, p]) => ({
+          id,
+          name: p.nickname,
+          isAlive: p.isAlive as boolean,
+        })),
       toggle: toggleGravityTarget,
       confirm: confirmGravity,
       cancel: () => setGravityPicker(null),
       pool: {
-        open: isHumanGravityBonder && pendingGravity != null,
+        open: picker !== null && picker === mySeat,
         cards: pendingGravity?.pool ?? [],
-        currentPicker: gravityCurrentPicker(pendingGravity, viewerSeat),
+        currentPicker: picker ?? '',
         pick: pickGravityCard,
       },
-    },
-    chess: {
-      open: chessDialogOpen(chessIsAvailable, turnNumber, chessChoice),
-      available: chessIsAvailable,
-      show: showChess,
-      vaults: (vaultsRaw ?? []).map((v) => ({
-        id: v.id as string,
-        layer: v.layer as number,
-        isOpened: v.isOpened as boolean,
-      })),
-      picked: chessPick,
-      toggle: toggleChessPick,
-      confirm: confirmChessTranspose,
-      cancel: dismissChess,
     },
     graft: {
       open: isHumanGraftPending,

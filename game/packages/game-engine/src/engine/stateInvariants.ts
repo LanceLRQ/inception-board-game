@@ -173,6 +173,8 @@ export function checkStateInvariants(G: unknown): string[] {
   checkLayers(c, G.layers);
   checkLimboAndRosters(c, G);
   checkVaultsAndBribes(c, G);
+  const peekIssue = validatePeekedVaults(G.peekedVaultsByPlayer, orderIds);
+  if (peekIssue) c.issues.push(peekIssue);
   checkCards(c, G);
   checkPending(c, G);
   return c.issues;
@@ -286,6 +288,23 @@ function checkLimboAndRosters(c: Collector, G: Rec): void {
   }
 }
 
+/** 窥视记录按座位和梦境层编号索引，值是当时看见的内容，允许与当前金库不同。 */
+export function validatePeekedVaults(value: unknown, playerIds: readonly string[]): string | null {
+  const path = 'peekedVaultsByPlayer';
+  if (!isRec(value)) return `${path}: 必须是对象`;
+  for (const [id, layers] of Object.entries(value)) {
+    if (!playerIds.includes(id)) return `${path}.${id}: 不是对局里的玩家 id`;
+    if (!isRec(layers)) return `${path}.${id}: 必须是对象`;
+    for (const [layer, content] of Object.entries(layers)) {
+      if (!/^[1-4]$/.test(layer)) return `${path}.${id}.${layer}: 层号必须是 1-4`;
+      if (content !== 'secret' && content !== 'coin' && content !== 'empty') {
+        return `${path}.${id}.${layer}: 未知金库内容`;
+      }
+    }
+  }
+  return null;
+}
+
 function checkVaultsAndBribes(c: Collector, G: Rec): void {
   if (c.array('vaults', G.vaults)) {
     (G.vaults as unknown[]).forEach((vault, i) => {
@@ -346,6 +365,28 @@ function checkResponseWindow(c: Collector, path: string, value: unknown, depth: 
   checkResponseWindow(c, `${path}.parentWindow`, value.parentWindow, depth + 1);
 }
 
+function checkShootResume(c: Collector, path: string, resume: Rec): void {
+  c.player(`${path}.shooterID`, resume.shooterID);
+  if (resume.scorpius !== undefined && resume.scorpius !== true) {
+    c.add(`${path}.scorpius`, '毒针声明必须为 true');
+  }
+  if (resume.purpose === 'imperial') {
+    c.player(`${path}.targetID`, resume.targetID);
+    return;
+  }
+  c.player(`${path}.targetPlayerID`, resume.targetPlayerID);
+  c.cardOrNull(`${path}.cardId`, resume.cardId);
+  checkIntArray(c, `${path}.deathFaces`, resume.deathFaces, 1, 6);
+  if (resume.hornTargetRoll !== undefined) {
+    checkIntArray(c, `${path}.hornTargetRoll`, [resume.hornTargetRoll], 1, 6);
+  }
+  if (resume.world !== undefined) c.oneOf(`${path}.world`, resume.world, ['imperial']);
+  if (c.rec(`${path}.opts`, resume.opts)) {
+    checkIntArray(c, `${path}.opts.moveFaces`, resume.opts.moveFaces, 1, 6);
+    checkExtraOnMove(c, `${path}.opts.extraOnMove`, resume.opts.extraOnMove);
+  }
+}
+
 function checkPending(c: Collector, G: Rec): void {
   c.optional('pendingUnlock', G.pendingUnlock, (o) => {
     c.player('pendingUnlock.playerID', o.playerID);
@@ -356,6 +397,44 @@ function checkPending(c: Collector, G: Rec): void {
   c.optional('pendingResonance', G.pendingResonance, (o) => {
     c.player('pendingResonance.bonderPlayerID', o.bonderPlayerID);
     c.player('pendingResonance.targetPlayerID', o.targetPlayerID);
+  });
+  for (const [field, actor] of [
+    ['pendingNightmareUnlock', 'playerID'],
+    ['pendingNightmareParams', 'activatorID'],
+  ] as const) {
+    c.optional(field, G[field], (o) => {
+      c.player(`${field}.${actor}`, o[actor]);
+      c.layer(`${field}.layer`, o.layer);
+      c.card(`${field}.nightmareId`, o.nightmareId);
+    });
+  }
+  c.optional('pendingChessTranspose', G.pendingChessTranspose, (o) => {
+    c.layer('pendingChessTranspose.layer', o.layer);
+    c.player('pendingChessTranspose.openerID', o.openerID);
+    c.bool('pendingChessTranspose.fromUnlock', o.fromUnlock);
+  });
+  c.optional('pendingKillHandover', G.pendingKillHandover, (o) => {
+    c.player('pendingKillHandover.victimID', o.victimID);
+    c.player('pendingKillHandover.killerID', o.killerID);
+    c.nonNegInt('pendingKillHandover.count', o.count);
+  });
+  c.optional('pendingShootSkillChoice', G.pendingShootSkillChoice, (o) => {
+    c.player('pendingShootSkillChoice.shooterID', o.shooterID);
+    c.player('pendingShootSkillChoice.targetPlayerID', o.targetPlayerID);
+    c.oneOf('pendingShootSkillChoice.kind', o.kind, ['scorpius', 'soulSculptor', 'taurus']);
+    if (o.kind === 'scorpius') {
+      if (o.roll !== null) c.add('pendingShootSkillChoice.roll', '毒针必须在目标掷骰前决定');
+    } else {
+      checkIntArray(c, 'pendingShootSkillChoice.roll', [o.roll], 1, 6);
+    }
+    if (c.rec('pendingShootSkillChoice.resume', o.resume)) {
+      c.oneOf(
+        'pendingShootSkillChoice.resume.purpose',
+        o.resume.purpose,
+        o.kind === 'scorpius' ? ['shoot', 'imperial'] : ['shoot'],
+      );
+      checkShootResume(c, 'pendingShootSkillChoice.resume', o.resume);
+    }
   });
   c.optional('pendingGravity', G.pendingGravity, (o) => {
     c.player('pendingGravity.bonderPlayerID', o.bonderPlayerID);
@@ -476,8 +555,12 @@ function checkPending(c: Collector, G: Rec): void {
     c.playerOrNull('pendingDiceRoll.target', o.target);
     c.players('pendingDiceRoll.rollers', o.rollers);
     c.players('pendingDiceRoll.rolled', o.rolled);
-    if (c.rec('pendingDiceRoll.resume', o.resume) && o.resume.purpose !== o.purpose) {
-      c.add('pendingDiceRoll.resume.purpose', '必须与 purpose 相同');
+    if (c.rec('pendingDiceRoll.resume', o.resume)) {
+      if (o.resume.purpose !== o.purpose)
+        c.add('pendingDiceRoll.resume.purpose', '必须与 purpose 相同');
+      if (o.resume.purpose === 'shoot' || o.resume.purpose === 'imperial') {
+        checkShootResume(c, 'pendingDiceRoll.resume', o.resume);
+      }
     }
   });
   c.optional('lastDiceRoll', G.lastDiceRoll, (o) => {

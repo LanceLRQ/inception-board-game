@@ -99,14 +99,62 @@ describe('SHOOT 的掷骰闸门', () => {
     });
   });
 
-  it('天蝎·毒针的第二颗随同一次掷出，记在射手名下', () => {
+  it('天蝎在掷前声明，目标的两颗骰子同掷且都记在目标名下', () => {
     const G = withPlayer(shootScene(), 'p1', { characterId: c('thief_scorpius') });
     const opened = step(load(G), 'p1', 'playShoot', ['p2', SHOOT]);
-    const m = step(opened, 'p2', 'rollDice', [], queued(5, 2));
-    expect(m.G.lastDiceRoll!.rolls).toEqual([
-      { player: 'p2', dice: [5] },
-      { player: 'p1', dice: [2] },
-    ]);
+    expect(opened.G.pendingDiceRoll).toBeNull();
+    expect(opened.G.pendingShootSkillChoice?.roll).toBeNull();
+    const activated = step(opened, 'p1', 'respondShootSkillChoice', [true]);
+    const m = step(activated, 'p2', 'rollDice', [], queued(5, 2));
+    expect(m.G.lastDiceRoll!.rolls).toEqual([{ player: 'p2', dice: [5, 2] }]);
+  });
+
+  it('天蝎放弃时不耗次数；同回合第二次射击仍可声明', () => {
+    const G = withPlayer(shootScene(), 'p1', {
+      characterId: c('thief_scorpius'),
+      hand: [SHOOT, SHOOT],
+    });
+    let m = step(load(G), 'p1', 'playShoot', ['p2', SHOOT]);
+    expect(
+      applyMove(game, m, { playerID: 'p2', move: 'respondShootSkillChoice', args: [true] }).ok,
+    ).toBe(false);
+    m = step(m, 'p1', 'respondShootSkillChoice', [false]);
+    m = step(m, 'p2', 'rollDice', [], queued(6));
+    expect(m.G.lastDiceRoll?.rolls).toEqual([{ player: 'p2', dice: [6] }]);
+    expect(m.G.players.p1!.skillUsedThisTurn['thief_scorpius.skill_0'] ?? 0).toBe(0);
+    m = step(m, 'p1', 'playShoot', ['p2', SHOOT]);
+    expect(m.G.pendingShootSkillChoice?.kind).toBe('scorpius');
+  });
+
+  it.each(['thief_soul_sculptor', 'thief_taurus'])(
+    '%s 见到点数后放弃，不再掷骰并保留原结果',
+    (characterId) => {
+      const G = withPlayer(shootScene(), 'p1', { characterId: c(characterId) });
+      const random = queued(3);
+      let m = step(load(G), 'p1', 'playShoot', ['p2', SHOOT], random);
+      m = step(m, 'p2', 'rollDice', [], random);
+      expect(m.G.pendingShootSkillChoice?.roll).toBe(3);
+      expect(m.G.players.p2!.currentLayer).toBe(1);
+      expect(random.calls()).toBe(1);
+      m = step(m, 'p1', 'respondShootSkillChoice', [false], random);
+      expect(m.G.players.p2!.currentLayer).toBe(2);
+      expect(random.calls()).toBe(1);
+    },
+  );
+
+  it('金牛发动后只由射手掷号角骰，不重掷目标骰', () => {
+    const G = withPlayer(shootScene(), 'p1', { characterId: c('thief_taurus') });
+    const random = queued(3, 5);
+    let m = step(load(G), 'p1', 'playShoot', ['p2', SHOOT], random);
+    m = step(m, 'p2', 'rollDice', [], random);
+    expect(m.G.lastDiceRoll?.rolls).toEqual([{ player: 'p2', dice: [3] }]);
+    m = step(m, 'p1', 'respondShootSkillChoice', [true], random);
+    expect(m.G.pendingDiceRoll?.rollers).toEqual(['p1']);
+    expect(random.calls()).toBe(1);
+    m = step(m, 'p1', 'rollDice', [], random);
+    expect(m.G.lastDiceRoll?.rolls).toEqual([{ player: 'p1', dice: [5] }]);
+    expect(m.G.players.p2!.isAlive).toBe(false);
+    expect(random.calls()).toBe(2);
   });
 
   it('掷完前目标已不在场：不再结算，不会把人从迷失层挪走', () => {

@@ -3,7 +3,8 @@
 //       有待结算事项时优先结算。
 
 import type { SetupState } from '@icgame/game-engine/setup';
-import { getDiscardRequired } from '@icgame/game-engine/limits';
+import { viewFor } from '@icgame/game-engine';
+import { cardValues } from './actionPolicy.js';
 import { MOVE_PRIORITY } from './moveTables.js';
 
 /** 仅在存在对应待结算状态时才合法的 move；无待结算时调用会被引擎判为非法，必须从候选中排除 */
@@ -20,24 +21,33 @@ const PENDING_ONLY_MOVES: ReadonlySet<string> = new Set([
 export function pickBotMove(G: SetupState, botID: string, legal: readonly string[]): string | null {
   if (legal.length === 0) return null;
 
+  const view = viewFor(G, botID, { gameOver: false });
   // 嫁接待结算必须优先
-  if (G.pendingGraft?.playerID === botID && legal.includes('resolveGraft')) {
+  if (view.pendingGraft?.playerID === botID && legal.includes('resolveGraft')) {
     return 'resolveGraft';
   }
-  // 万有引力挑牌：由 bonder 驱动（简化）
-  const pg = G.pendingGravity;
-  if (pg && pg.bonderPlayerID === botID && legal.includes('resolveGravityPick')) {
+  // docs/manual/04-action-cards.md 万有引力：每个座位亲自挑牌
+  const pg = view.pendingGravity;
+  if (
+    pg &&
+    pg.pickOrder[pg.pickCursor % pg.pickOrder.length] === botID &&
+    legal.includes('resolveGravityPick')
+  ) {
     return 'resolveGravityPick';
   }
   // 定罪双骰待选：由 shooter（= 当前回合玩家）驱动 A/B 选择
   // 对照：game-engine/src/game.ts resolveSudgerPick 守卫（非当前回合玩家 → 非法）
-  if (G.pendingSudgerRolls && G.currentPlayerID === botID && legal.includes('resolveSudgerPick')) {
+  if (
+    view.pendingSudgerRolls &&
+    view.currentPlayerID === botID &&
+    legal.includes('resolveSudgerPick')
+  ) {
     return 'resolveSudgerPick';
   }
 
   // SHOOT 判定为移动、待选层：仅发动方可消费；Bot 是发动方则立即结算
   // 对照：game-engine/src/game.ts resolveShootMove 守卫
-  const psm = G.pendingShootMove;
+  const psm = view.pendingShootMove;
   if (psm && psm.shooterID === botID && legal.includes('resolveShootMove')) {
     return 'resolveShootMove';
   }
@@ -45,7 +55,7 @@ export function pickBotMove(G: SetupState, botID: string, legal: readonly string
   // 弃牌阶段：手牌超限必须走 doDiscard；否则 skipDiscard（巨蟹·庇佑之下没有上限，不必弃）
   // 对照：game-engine skipDiscard 守卫（必须弃的张数 > 0 → 非法）
   if (legal.includes('doDiscard') || legal.includes('skipDiscard')) {
-    const mustDiscard = getDiscardRequired(G, botID) > 0;
+    const mustDiscard = (view.discardRequired ?? 0) > 0;
     if (mustDiscard && legal.includes('doDiscard')) return 'doDiscard';
     if (!mustDiscard && legal.includes('skipDiscard')) return 'skipDiscard';
   }
@@ -60,48 +70,47 @@ export function pickBotMove(G: SetupState, botID: string, legal: readonly string
 
 /** 为特定 move 构造默认参数（L0 Bot：最简参数） */
 export function defaultArgsFor(move: string, G: SetupState, botID: string): unknown[] {
-  const self = G.players[botID];
+  const view = viewFor(G, botID, { gameOver: false });
+  const hand = view.players[botID]?.hand ?? [];
   switch (move) {
     case 'doDiscard': {
       // 手牌超限则弃掉前 N 张（N = 必须弃的张数）；没超限或被庇佑时返回 [[]]
-      const hand = self?.hand ?? [];
-      return [hand.slice(0, getDiscardRequired(G, botID))];
+      return [hand.slice(0, view.discardRequired ?? 0)];
     }
     case 'resolveGraft': {
       // 简单策略：取手牌前 2 张放回牌库顶
-      const hand = self?.hand ?? [];
       return [hand.slice(0, 2)];
     }
     case 'respondBlackHoleLevy': {
       // 代交牌：交出手牌里的第 1 张
-      return [self?.hand[0]];
+      return [hand[0]];
     }
     case 'respondDarwinReturn': {
       // 与嫁接一致：取手牌前 2 张放回牌库顶
-      return [(self?.hand ?? []).slice(0, 2)];
+      return [hand.slice(0, 2)];
     }
     case 'resolveGravityPick': {
-      // 简单策略：从牌池挑第 1 张
-      const pool = G.pendingGravity?.pool ?? [];
-      return [pool[0]];
+      const pool = view.pendingGravity?.pool ?? [];
+      const values = cardValues([...hand, ...pool]).slice(hand.length);
+      return [pool[values.indexOf(Math.max(...values))]];
     }
     case 'resolveSudgerPick': {
       // 简单策略：选较大的点数（更可能命中 SHOOT 结算）
       // 对照：game-engine/src/game.ts resolveSudgerPick —— pick: 'A' | 'B'
-      const psr = G.pendingSudgerRolls;
+      const psr = view.pendingSudgerRolls;
       if (!psr) return ['A'];
       return [psr.rollA >= psr.rollB ? 'A' : 'B'];
     }
     case 'resolveShootMove': {
       // 简单策略：选 choices 的第一个（可行即可，L0 不做博弈优化）
       // 对照：game-engine/src/game.ts resolveShootMove
-      const choices = G.pendingShootMove?.choices ?? [];
+      const choices = view.pendingShootMove?.choices ?? [];
       return [choices[0] ?? 1];
     }
     case 'resolveLibraSplit': {
       // Bot 代被要求分牌的玩家：把其手牌按下标奇偶分两堆（偶数下标放第一堆，奇数下标放第二堆）
-      const targetID = G.pendingLibra?.targetPlayerID;
-      const targetHand = targetID !== undefined ? (G.players[targetID]?.hand ?? []) : [];
+      const targetID = view.pendingLibra?.targetPlayerID;
+      const targetHand = targetID === botID ? hand : [];
       const pile1: string[] = [];
       const pile2: string[] = [];
       targetHand.forEach((c, i) => (i % 2 === 0 ? pile1 : pile2).push(c));
@@ -109,9 +118,9 @@ export function defaultArgsFor(move: string, G: SetupState, botID: string): unkn
     }
     case 'resolveLibraPick': {
       // Bot 代 bonder：比较两堆，选大的一堆；等长选 pile1
-      const split = G.pendingLibra?.split;
+      const split = view.pendingLibra?.split;
       if (!split) return ['pile1'];
-      return [split.pile1.length >= split.pile2.length ? 'pile1' : 'pile2'];
+      return [split.pile1Count >= split.pile2Count ? 'pile1' : 'pile2'];
     }
     default:
       return [];

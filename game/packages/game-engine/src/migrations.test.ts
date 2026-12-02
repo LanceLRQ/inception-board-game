@@ -513,8 +513,34 @@ describe('migrations', () => {
       return { ...older, schemaVersion: version };
     }
 
-    it('版本号升到 19', () => {
-      expect(CURRENT_SCHEMA_VERSION).toBe(19);
+    it('v20 快照从空的私密记忆开始，当前版本再次恢复保留已有记录', () => {
+      const migrated = migrateGameState({ schemaVersion: 20 });
+      expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+      expect(migrated.peekedVaultsByPlayer).toEqual({});
+      const peekedVaultsByPlayer = { '1': { 2: 'coin' } };
+      expect(migrateGameState({ ...migrated, peekedVaultsByPlayer }).peekedVaultsByPlayer).toEqual(
+        peekedVaultsByPlayer,
+      );
+    });
+
+    it('v19 快照补全五种应答窗口，仍在进行的万有引力按原游标继续', () => {
+      const gravity = {
+        bonderPlayerID: '1',
+        targetIds: ['0'],
+        pickOrder: ['1', '0'],
+        pool: ['action_kick'],
+        pickCursor: 1,
+      };
+      const migrated = migrateGameState({ schemaVersion: 19, pendingGravity: gravity });
+      expect(migrated).toMatchObject({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        pendingGravity: gravity,
+        pendingNightmareUnlock: null,
+        pendingNightmareParams: null,
+        pendingKillHandover: null,
+        pendingShootSkillChoice: null,
+        pendingChessTranspose: null,
+      });
     });
 
     it('旧存档补齐四个等待字段为 null，并升到当前版本', () => {

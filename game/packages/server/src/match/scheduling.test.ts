@@ -46,10 +46,17 @@ describe('planNext', () => {
     expect(plan.kind).toBe('auto');
   });
 
-  it('真人抽牌阶段统一等待 5 秒，超时正常抽牌', () => {
+  it('普通真人抽牌等待 5 秒，超时正常抽牌', () => {
     const plan = planNext(afterSetup(), allSeats(5), timing);
     expect(plan).toEqual({ kind: 'deadline', delayMs: 5000 });
     expect(timeoutAction(afterSetup())?.move).toBe('doDraw');
+  });
+
+  it('真人小丑延长抽牌时限，超时代发正常抽牌', () => {
+    const s = afterSetup();
+    s.G.players[s.G.currentPlayerID]!.characterId = 'thief_joker';
+    expect(planNext(s, allSeats(5), timing)).toEqual({ kind: 'deadline', delayMs: 30_000 });
+    expect(timeoutAction(s)?.move).toBe('doDraw');
   });
 
   it('响应窗口用窗口自己的时长', () => {
@@ -62,6 +69,25 @@ describe('planNext', () => {
       },
     } as unknown as MatchState<SetupState>;
     expect(planNext(withWindow, allSeats(5), timing)).toEqual({ kind: 'deadline', delayMs: 7777 });
+  });
+
+  it('响应窗口从开启时刻计算已用时间，截止后不再排 Bot 短延迟', () => {
+    const { state, master } = unlockWindowForMaster();
+    expect(planNext(state, [master], timing, [], 0, 5_000)).toEqual({
+      kind: 'deadline',
+      delayMs: 25_000,
+    });
+    expect(planNext(state, [], timing, [master], 0, 30_100)).toEqual({
+      kind: 'deadline',
+      delayMs: 0,
+    });
+    expect(
+      planNext(state, [master], { ...timing, responseTimeoutCapMs: 6_000 }, [], 0, 5_000),
+    ).toEqual({ kind: 'deadline', delayMs: 1_000 });
+    const ordinary = afterSetup();
+    expect(planNext(ordinary, allSeats(5), timing, [], 0, 30_100)).toEqual(
+      planNext(ordinary, allSeats(5), timing),
+    );
   });
 
   it('响应窗口的时长受上限约束，上限更大时仍用窗口自己的', () => {
@@ -340,4 +366,86 @@ describe('Bot 复活与梦主移动的座位范围', () => {
     expect(still.kind === 'auto' && still.action.move).toBe('endActionPhase');
     expect(timeoutAction(mm.state)?.move).toBe('endActionPhase');
   });
+});
+
+it('轮选跨过末座时，联机时限交给正在挑牌的人，超时代答也只代表该座位', () => {
+  const s = afterSetup();
+  const [first, second] = s.G.playerOrder;
+  const bonder = s.G.playerOrder.at(-1)!;
+  const pending = {
+    ...s,
+    G: {
+      ...s.G,
+      currentPlayerID: bonder,
+      pendingGravity: {
+        bonderPlayerID: bonder,
+        targetIds: [first!, second!],
+        pool: ['action_unlock'],
+        pickOrder: [bonder, first!, second!],
+        pickCursor: 1,
+      },
+    },
+  };
+  expect(planNext(pending, [first!, bonder], timing)).toEqual({
+    kind: 'deadline',
+    delayMs: timing.pendingTimeoutMs,
+  });
+  const action = timeoutAction(pending)!;
+  expect(action).toMatchObject({
+    playerID: first,
+    move: 'resolveGravityPick',
+    args: ['action_unlock'],
+  });
+  expect(applyMove(game, pending, action).ok).toBe(true);
+});
+
+it('五种新窗口的真人时限与超时代答均指向对应座位', () => {
+  const s = afterSetup();
+  const [victimID, shooterID] = s.G.playerOrder as [string, string];
+  const master = s.G.dreamMasterID;
+  const rows: [Partial<SetupState>, string, string][] = [
+    [
+      { pendingKillHandover: { victimID, killerID: shooterID, count: 2 } },
+      victimID,
+      'respondKillHandover',
+    ],
+    [
+      { pendingNightmareUnlock: { playerID: victimID, layer: 1, nightmareId: 'nightmare_echo' } },
+      victimID,
+      'respondNightmareUnlock',
+    ],
+    [
+      {
+        pendingNightmareParams: { activatorID: victimID, layer: 1, nightmareId: 'nightmare_echo' },
+      },
+      master,
+      'resolveNightmareParams',
+    ],
+    [
+      { pendingChessTranspose: { layer: 1, openerID: victimID, fromUnlock: true } },
+      master,
+      'respondChessTranspose',
+    ],
+    [
+      {
+        pendingShootSkillChoice: {
+          kind: 'scorpius',
+          shooterID,
+          targetPlayerID: victimID,
+          roll: null,
+          resume: { purpose: 'imperial', shooterID, targetID: victimID },
+        },
+      },
+      shooterID,
+      'respondShootSkillChoice',
+    ],
+  ];
+  for (const [patch, playerID, move] of rows) {
+    const pending = { ...s, G: { ...s.G, ...patch } };
+    expect(planNext(pending, [playerID], timing), move).toEqual({
+      kind: 'deadline',
+      delayMs: timing.pendingTimeoutMs,
+    });
+    expect(timeoutAction(pending), move).toMatchObject({ playerID, move });
+  }
 });

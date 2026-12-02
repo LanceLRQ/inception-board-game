@@ -1,5 +1,6 @@
 // 对局状态的底层操作：抽牌 / 弃牌 / 回合推进 / 移层 / 解封与心锁等纯函数（不 mutate 入参），供 move、回合钩子与技能执行器复用
 
+import { isMazeSkillDisabled } from './engine/maze.js';
 import { BASE_DRAW_COUNT, PLAYER_COUNT_CONFIGS } from './config.js';
 import type { SetupState } from './setup.js';
 import { LOST_LAYER, placePlayerInLayer, sendToLimbo } from './engine/death.js';
@@ -45,6 +46,7 @@ const NEPTUNE_STORM_DISCARD = 5;
 
 /** 海王星·风暴：当前梦主是海王星·泓洋时，从牌库顶弃 5 张到弃牌堆；否则原样返回 */
 export function applyNeptuneStorm(state: SetupState): SetupState {
+  if (isMazeSkillDisabled(state, state.dreamMasterID)) return state;
   if (state.players[state.dreamMasterID]?.characterId !== NEPTUNE_MASTER_ID) return state;
   const n = Math.min(NEPTUNE_STORM_DISCARD, state.deck.cards.length);
   if (n === 0) return state;
@@ -232,7 +234,7 @@ function grantFortressColdnessChance(
 ): SetupState {
   if (moved === before) return moved;
   if (moved.turnPhase !== 'action' || moved.currentPlayerID !== playerID) return moved;
-  if (playerID !== moved.dreamMasterID) return moved;
+  if (playerID !== moved.dreamMasterID || isMazeSkillDisabled(moved, playerID)) return moved;
   const master = moved.players[playerID];
   if (!master || !master.isAlive || master.characterId !== 'dm_fortress') return moved;
   return {

@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { RotateCw, X } from 'lucide-react';
+import { Info, RotateCw, X } from 'lucide-react';
+import { SKILLS_NOT_IMPLEMENTED } from '@icgame/game-engine';
 import type { CardID } from '@icgame/shared';
 import { Dialog } from '../ui/dialog';
 import { CardArt } from '../CardArt';
 import { getCardImageUrl, getCardBackImageUrl, hasCardBackImage } from '../../lib/cardImages';
-import { getCardName } from '../../lib/cards';
+import { getCardName, getCharacterSkillSummary } from '../../lib/cards';
 import { ReferenceText } from '../GameGuide/ReferenceText';
 import { CARD_REFERENCES, GUIDE_CATEGORIES } from '../../lib/cardReference';
 
@@ -51,6 +52,9 @@ function ModalContent({
       : `${cardId}_back`
     : cardId;
   const reference = CARD_REFERENCES[displayId];
+  const unavailable = getCharacterSkillSummary(displayId)?.skills.filter((skill) =>
+    Object.hasOwn(SKILLS_NOT_IMPLEMENTED, skill.id),
+  );
   const displayUrl = showBack ? getCardBackImageUrl(cardId) : getCardImageUrl(cardId);
   const displayName = reference?.name ?? getCardName(displayId);
   return (
@@ -96,6 +100,14 @@ function ModalContent({
         <article className="tabletop-detail-copy" tabIndex={0} aria-label="完整文字说明，可滚动">
           <small>{reference ? GUIDE_CATEGORIES[reference.category] : '卡牌背面'}</small>
           <h2>{displayName}</h2>
+          {unavailable && unavailable.length > 0 && (
+            <p className="my-3 flex items-start gap-2 rounded-md border border-line px-3 py-2 text-sm text-dim">
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>
+                当前线上版本暂未实装{unavailable.map((skill) => `「${skill.name}」`).join('、')}。
+              </span>
+            </p>
+          )}
           <div className="tabletop-fulltext">
             <ReferenceText text={reference?.fullText ?? '此为卡牌背面，尚无可公开的牌面内容。'} />
           </div>

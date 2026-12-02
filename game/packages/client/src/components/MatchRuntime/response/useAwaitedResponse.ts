@@ -142,7 +142,13 @@ export function useAwaitedResponse({
         update((prev) => ({
           draft: {
             ...prev.draft,
-            returnPicks: [...toggleHandPick(prev.draft.returnPicks, index, DARWIN_RETURN_COUNT)],
+            returnPicks: [
+              ...toggleHandPick(
+                prev.draft.returnPicks,
+                index,
+                awaited?.kind === 'kill-handover' ? awaited.count : DARWIN_RETURN_COUNT,
+              ),
+            ],
           },
         })),
       pickAthenaCard: (card) =>

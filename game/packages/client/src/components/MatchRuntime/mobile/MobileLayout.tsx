@@ -6,6 +6,7 @@ import type { MatchController } from '../controllerTypes';
 import { MatchOutcome } from '../shared/MatchOutcome';
 import { PreloadLine } from '../shared/PreloadLine';
 import { useMobileMode } from './useMobileMode';
+import { MobileIdentityStrip } from './MobileIdentityStrip';
 import { MobileTableInfo } from './MobileTableInfo';
 import { MobileDock } from './MobileDock';
 import { MobileNotices } from './MobileNotices';
@@ -40,7 +41,8 @@ export function MobileLayout({ controller, boardHandle, topRight, onRestart }: M
         <main className="tabletop-mobile-workspace">
           <section className="tabletop-mobile-board" data-testid="runtime-stage">
             <header className="tabletop-mobile-heading">
-              <h2>深入梦境</h2>
+              <h2 className="sr-only">深入梦境</h2>
+              <MobileIdentityStrip state={state} onOpenCard={controller.preview.open} />
               <MobileTableInfo controller={controller} state={state} />
             </header>
             {controller.winner && (

@@ -876,7 +876,7 @@ describe('对局视图 · 字段白名单', () => {
   it('视图的顶层字段恰好是白名单：状态里除不进视图的字段之外的全部，加上视图自己的派生字段', () => {
     const expected = Object.entries(FIELD_DISPOSITION)
       .filter(([, how]) => how !== 'withheld')
-      .map(([key]) => key)
+      .map(([key]) => (key === 'peekedVaultsByPlayer' ? 'knownVaults' : key))
       .concat(['gameOver', 'usedNightmareCount', 'discardRequired']);
     expect(Object.keys(v(real, null)).sort()).toEqual(expected.sort());
   });
@@ -977,4 +977,55 @@ describe('对局视图 · 运行器的 viewMatch', () => {
     const out = viewMatch(base, created, null);
     expect((out.G as MatchView).phase).toBe('setup');
   });
+});
+
+it('击杀交牌只公开双方与张数，射手声明只给本人且不下发续接参数', () => {
+  const state = {
+    ...G,
+    pendingKillHandover: { victimID: b, killerID: a, count: 2 },
+    pendingShootSkillChoice: {
+      kind: 'scorpius',
+      shooterID: a,
+      targetPlayerID: b,
+      roll: null,
+      resume: { purpose: 'imperial', shooterID: a, targetID: b },
+    },
+  } satisfies SetupState;
+  for (const viewer of [a, b, master, null]) {
+    const view = v(state, viewer);
+    expect(view.pendingKillHandover).toEqual({ victimID: b, killerID: a, count: 2 });
+    expect(view.pendingShootSkillChoice).toEqual({
+      kind: viewer === a ? 'scorpius' : null,
+      deathFaces: viewer === a ? [1] : null,
+      shooterID: a,
+      targetPlayerID: b,
+      roll: null,
+    });
+    if (viewer !== b) expect(view.players[b]!.hand).toBeNull();
+  }
+});
+
+it('射手的击杀面采用本次结算值，只给射手和终局视图', () => {
+  const state: SetupState = {
+    ...G,
+    pendingShootSkillChoice: {
+      kind: 'soulSculptor',
+      shooterID: a,
+      targetPlayerID: b,
+      roll: 4,
+      resume: {
+        purpose: 'shoot',
+        shooterID: a,
+        targetPlayerID: b,
+        cardId: 'action_shoot',
+        deathFaces: [1, 4],
+        opts: { sameLayerRequired: true, deathFaces: [1], moveFaces: [3], extraOnMove: null },
+      },
+    },
+  };
+  expect(v(state, a).pendingShootSkillChoice?.deathFaces).toEqual([1, 4]);
+  for (const viewer of [b, master, null]) {
+    expect(v(state, viewer).pendingShootSkillChoice?.deathFaces).toBeNull();
+    expect(v(state, viewer, true).pendingShootSkillChoice?.deathFaces).toEqual([1, 4]);
+  }
 });

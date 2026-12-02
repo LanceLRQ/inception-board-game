@@ -2,7 +2,7 @@
 //
 // 固定场景里发出的 move 只记日志、不推进状态（日志频道 game/fixture），所以这里读控制台日志断言发出了什么。
 // 两套布局都使用应答窗口；要选牌 / 分牌 / 选层的打开同一个应答弹窗（awaited-sheet）。
-// 另含棋局·易位弹窗的关闭与重新打开。
+// 棋局、万有引力另复用选库和选牌弹窗。
 
 import type { Page } from '@playwright/test';
 import { test, expect, waitForAppReady } from './fixtures/index.js';
@@ -364,43 +364,71 @@ test.describe('固定场景 · 应答窗口', () => {
   });
 });
 
-test.describe('固定场景 · 棋局·易位弹窗', () => {
-  test('行动阶段自动弹出；能关闭，关闭后本回合不再自动弹出，能结束行动，也能从技能入口再打开', async ({
-    page,
-  }) => {
-    const sent = await openScene(page, '/game/debug?as=master&chess=1');
+test.describe('固定场景 · 开库、击杀与射击应答', () => {
+  test('棋局固定开库层，梦主可跳过或选择另一层', async ({ page }) => {
+    const sent = await openScene(page, '/game/debug?as=master&pending=chess');
     const panel = page.getByTestId('chess-transpose-panel');
-    await expect(panel).toBeVisible({ timeout: 10_000 });
-
-    // 关闭：弹窗消失，页面上的「结束行动」可点
-    await panel.getByRole('button', { name: '取消' }).click();
-    await expect(panel).toHaveCount(0);
-    await page.waitForTimeout(600);
-    await expect(panel).toHaveCount(0);
-
-    await page.getByTestId('action-end').click();
-    expect(await lastMove(sent, 1)).toEqual({ move: 'endActionPhase', args: [] });
-
-    // 主动打开：技能入口里有「棋局·易位」
-    await page.getByTestId('dock-skill').click();
-    await page.getByTestId('active-skill-useChessTranspose').click();
     await expect(panel).toBeVisible();
-
-    // 选两个金库后确认，发出易位 move
-    await page.getByTestId('vault-0').click();
-    await page.getByTestId('vault-1').click();
-    await page.getByTestId('chess-confirm').click();
-    const swap = await lastMove(sent, 2);
-    expect(swap.move).toBe('useChessTranspose');
-    expect(swap.args).toHaveLength(2);
+    await expect(panel.getByTestId('vault-2')).toHaveCount(0);
+    await expect(panel.getByTestId('chess-confirm')).toBeDisabled();
+    await panel.getByRole('button', { name: '不发动' }).click();
+    expect(await lastMove(sent, 1)).toEqual({ move: 'respondChessTranspose', args: [] });
+    await panel.getByTestId('vault-1').click();
+    await panel.getByTestId('chess-confirm').click();
+    expect(await lastMove(sent, 2)).toEqual({ move: 'respondChessTranspose', args: [2, 1] });
+    await openScene(page, '/game/debug?pending=chess');
     await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId('awaiting-notice')).toContainText('等待梦主应答');
   });
 
-  test('按 Esc 也能关闭', async ({ page }) => {
-    await openScene(page, '/game/debug?as=master&chess=1');
-    const panel = page.getByTestId('chess-transpose-panel');
-    await expect(panel).toBeVisible({ timeout: 10_000 });
-    await page.keyboard.press('Escape');
-    await expect(panel).toHaveCount(0);
+  test('万有引力轮到首座时，末座等待，只有首座可以选牌', async ({ page, context }) => {
+    const sent = await openScene(page, '/game/debug?pending=gravity');
+    const waiting = await context.newPage();
+    await openScene(waiting, '/game/debug?pending=gravity-wait');
+    await expect(waiting.getByTestId('gravity-pool-picker')).toHaveCount(0);
+    await expect(waiting.getByTestId('awaiting-notice')).toContainText(/等待 .+ 挑牌/);
+    await page.getByTestId('grav-pool-0').click();
+    expect((await lastMove(sent, 1)).move).toBe('resolveGravityPick');
+  });
+
+  test('被击杀玩家按位置将两张同名手牌交出', async ({ page }) => {
+    const sent = await openScene(page, '/game/debug?pending=kill-handover');
+    await action(page, 'give').click();
+    await page.getByTestId('awaited-card-0').click();
+    await expect(page.getByTestId('awaited-sheet-confirm')).toBeDisabled();
+    await page.getByTestId('awaited-card-4').click();
+    await page.getByTestId('awaited-sheet-confirm').click();
+    expect(await lastMove(sent, 1)).toEqual({
+      move: 'respondKillHandover',
+      args: [['action_shoot', 'action_shoot']],
+    });
+  });
+
+  for (const skill of ['scorpius', 'taurus', 'soul-sculptor']) {
+    test(`射手自己选择发动或跳过 ${skill}`, async ({ page }) => {
+      const sent = await openScene(page, `/game/debug?pending=${skill}`);
+      await action(page, 'pass').click();
+      await action(page, 'activate').click();
+      expect(await lastMove(sent, 1)).toEqual({ move: 'respondShootSkillChoice', args: [false] });
+      expect(await lastMove(sent, 2)).toEqual({ move: 'respondShootSkillChoice', args: [true] });
+    });
+  }
+
+  test('盗梦者只决定是否发动，梦主在参数表单中选择层和方式', async ({ page }) => {
+    const sent = await openScene(page, '/game/debug?pending=nightmare-unlock');
+    await action(page, 'activate').click();
+    expect(await lastMove(sent, 1)).toEqual({ move: 'respondNightmareUnlock', args: ['activate'] });
+    await action(page, 'discard').click();
+    expect(await lastMove(sent, 2)).toEqual({ move: 'respondNightmareUnlock', args: ['discard'] });
+    const master = await openScene(page, '/game/debug?as=master&pending=nightmare-echo');
+    await action(page, 'choose').click();
+    await expect(page.getByTestId('awaited-sheet-confirm')).toBeDisabled();
+    await page.getByTestId('awaited-nm-echo-layer-3').click();
+    await page.getByTestId('awaited-nm-echo-add').click();
+    await page.getByTestId('awaited-sheet-confirm').click();
+    expect(await lastMove(master, 1)).toEqual({
+      move: 'resolveNightmareParams',
+      args: [{ targetLayer: 3, action: 'add' }],
+    });
   });
 });

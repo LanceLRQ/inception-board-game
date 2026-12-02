@@ -1,6 +1,7 @@
 // 盗梦者技能 · 手牌与牌库：抽、交、换、弃
 // 对照：docs/manual/05-dream-thieves.md
 
+import { isMazeSkillDisabled, isMazeTargetImmune } from '../maze.js';
 import type { SetupState, PlayerSetup } from '../../setup.js';
 import { drawCards, movePlayerToLayer, discardCard, discardCards } from '../../stateOps.js';
 import type { CardID, Layer } from '@icgame/shared';
@@ -26,6 +27,7 @@ export function applyPointmanAssault(
 ): SetupState {
   const player = state.players[playerID];
   if (!player || player.characterId !== 'thief_pointman') return state;
+  if (isMazeSkillDisabled(state, playerID)) return state;
   if (!canUseSkill(player, POINTMAN_SKILL_ID, 'ownTurnOncePerTurn')) return state;
 
   if (!pointmanCheckDrawnCards(drawnCards)) return state;
@@ -48,6 +50,7 @@ export const LEO_SKILL_ID = 'thief_leo.skill_0';
 export function applyLeoKingdom(state: SetupState, playerID: string): SetupState {
   const player = state.players[playerID];
   if (!player || player.characterId !== 'thief_leo') return state;
+  if (isMazeSkillDisabled(state, playerID)) return state;
 
   const masterID = state.dreamMasterID;
   const master = state.players[masterID];
@@ -250,6 +253,7 @@ export const INTERPRETER_SKILL_ID = 'thief_dream_interpreter.skill_0';
 export function applyInterpreterForeshadow(state: SetupState, playerID: string): SetupState {
   const player = state.players[playerID];
   if (!player || player.characterId !== 'thief_dream_interpreter') return state;
+  if (isMazeSkillDisabled(state, playerID)) return state;
   // 卡面没有「限一次」：每次使用【解封】都抽 2 张
   return drawCards(state, playerID, 2);
 }
@@ -322,6 +326,7 @@ export function applyAthenaWitPick(
   const player = state.players[selfID];
   if (!player || player.characterId !== 'thief_athena') return null;
   if (!player.isAlive) return null;
+  if (isMazeSkillDisabled(state, selfID)) return null;
   if (athenaWitUsedInTurn(player, state.turnNumber)) return null;
   const at = state.deck.discardPile.indexOf(cardId);
   if (at === -1) return null;
@@ -348,6 +353,7 @@ export const EXTRACTOR_SKILL_ID = 'thief_extractor.skill_0';
 export function applyExtractorBounty(state: SetupState, playerID: string): SetupState {
   const player = state.players[playerID];
   if (!player || player.characterId !== 'thief_extractor') return state;
+  if (isMazeSkillDisabled(state, playerID)) return state;
   if (!player.isAlive) return state;
   const layerInfo = state.layers[player.currentLayer];
   if (!layerInfo) return state;
@@ -439,6 +445,7 @@ export function blackHoleLevyGivers(state: SetupState, blackHoleID: string): str
     const p = state.players[id];
     return (
       id !== blackHoleID &&
+      !isMazeTargetImmune(state, id) &&
       p !== undefined &&
       p.isAlive &&
       p.currentLayer === holder.currentLayer &&
@@ -493,6 +500,16 @@ export function applyBlackHoleLevyGive(
 // 略过抽牌阶段，分发所有手牌（≥1）给任意盗梦者，抽 4 张
 export const BLACK_SWAN_SKILL_ID = 'thief_black_swan.skill_0';
 
+/** 黑天鹅可以把手牌交给另一名存活、可受技能影响的盗梦者。 */
+export function isBlackSwanRecipient(state: SetupState, selfID: string, id: string): boolean {
+  return (
+    id !== selfID &&
+    !!state.players[id]?.isAlive &&
+    isOutwardThief(state, id) &&
+    !isMazeTargetImmune(state, id)
+  );
+}
+
 export function applyBlackSwanTour(
   state: SetupState,
   selfID: string,
@@ -518,9 +535,7 @@ export function applyBlackSwanTour(
   }
   // 不能分给自己；接收者必须是活着的盗梦者
   for (const recvId of Object.keys(distribution)) {
-    if (recvId === selfID) return null;
-    const recv = state.players[recvId];
-    if (!recv || !recv.isAlive || !isOutwardThief(state, recvId)) return null;
+    if (!isBlackSwanRecipient(state, selfID, recvId)) return null;
   }
 
   let s = markSkillUsed(state, selfID, BLACK_SWAN_SKILL_ID);

@@ -17,21 +17,21 @@ export default function Landing() {
         <h1 className="mb-2 text-4xl font-bold">盗梦都市</h1>
         <p className="mb-8 text-dim">Inception City Online</p>
         <div className="flex gap-4">
-          <a
-            href="/local"
+          <Link
+            to="/local"
             className={cn(buttonVariants({ variant: 'default' }), 'h-auto px-6 py-3 font-bold')}
           >
-            单机练习
-          </a>
-          <a
-            href="/lobby"
+            {t('landing.localMatch')}
+          </Link>
+          <Link
+            to="/lobby"
             className={cn(
               buttonVariants({ variant: 'outline' }),
               'h-auto border-line-strong px-6 py-3 font-bold',
             )}
           >
-            多人房间
-          </a>
+            {t('landing.multiplayer')}
+          </Link>
         </div>
         <Link
           to="/tutorial"

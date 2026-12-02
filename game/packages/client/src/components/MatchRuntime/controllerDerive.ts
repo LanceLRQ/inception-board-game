@@ -64,7 +64,10 @@ export interface HandModeInput {
  */
 export function derivePlayRules(
   G:
-    | Pick<MatchView, 'players' | 'dreamMasterID' | 'bribePool' | 'layers' | 'maxUnlockPerTurn'>
+    | Pick<
+        MatchView,
+        'players' | 'dreamMasterID' | 'bribePool' | 'layers' | 'maxUnlockPerTurn' | 'mazeState'
+      >
     | undefined,
   seat: string | null,
 ): PlayRuleContext {
@@ -75,11 +78,13 @@ export function derivePlayRules(
   return {
     role,
     alive: me ? !!me.isAlive : true,
+    mazed: G.mazeState?.mazedPlayerID === seat,
     revivedSelfThisTurn: (me?.skillUsedThisTurn?.[REVIVED_SELF_KEY] ?? 0) > 0,
     hasPeekMasterTarget:
       role === 'master' &&
-      peekMasterTargetIds(G.players ?? {}, G.dreamMasterID, seat, bribeHolderIds(G.bribePool))
-        .length > 0,
+      peekMasterTargetIds(G.players ?? {}, G.dreamMasterID, seat, bribeHolderIds(G.bribePool)).some(
+        (id) => id !== G.mazeState?.mazedPlayerID,
+      ),
     layerHeartLock: myLayer ? myLayer.heartLockValue : null,
     unlockExhausted:
       me && typeof G.maxUnlockPerTurn === 'number' ? unlockExhaustedFor(G, me) : false,
@@ -125,7 +130,9 @@ function blockReasonFor(card: string, input: HandModeInput): PlayBlockReason | n
   const { turnPhase, isMyTurn, winner } = input;
   if (turnPhase !== 'action' || !isMyTurn || winner) return null;
   const rules = input.rules ?? DEFAULT_PLAY_RULES;
-  return actionMoveFor(card, rules.role) ? playBlockReason(card, rules) : null;
+  return card === 'action_gravity' || actionMoveFor(card, rules.role)
+    ? playBlockReason(card, rules)
+    : null;
 }
 
 /**
@@ -146,7 +153,7 @@ export function handCardMode(card: string, input: HandModeInput): HandCardMode {
     turnPhase === 'action' &&
     isMyTurn &&
     !winner &&
-    !!actionMoveFor(card, role) &&
+    (card === 'action_gravity' || !!actionMoveFor(card, role)) &&
     blockReasonFor(card, input) === null;
   return isActionPlayable ? 'play' : 'idle';
 }
@@ -381,6 +388,18 @@ export function buildPlayArgs(
 // 角色主动技能面板
 // ---------------------------------------------------------------------------
 
+/** 当前牌或技能还在等玩家选择时，回合主人的普通出牌和结束行动也要等。 */
+export function pendingTurnDecision(view: MatchView | undefined): boolean {
+  return !!(
+    view?.pendingGravity ||
+    view?.pendingNightmareUnlock ||
+    view?.pendingNightmareParams ||
+    view?.pendingKillHandover ||
+    view?.pendingShootSkillChoice ||
+    view?.pendingChessTranspose
+  );
+}
+
 export interface SkillContextInput {
   readonly G: MatchView;
   readonly seat: string | null;
@@ -401,7 +420,7 @@ export function buildActiveSkillContext(input: SkillContextInput): ActiveSkillCo
   const hasPending =
     !!G.pendingUnlock ||
     !!G.pendingGraft ||
-    !!G.pendingGravity ||
+    pendingTurnDecision(G) ||
     !!G.pendingLibra ||
     !!G.pendingResponseWindow ||
     !!G.pendingShootResponse ||
@@ -415,6 +434,7 @@ export function buildActiveSkillContext(input: SkillContextInput): ActiveSkillCo
     isAlive: !!humanPlayer?.isAlive,
     humanLayer,
     masterLayer,
+    mazedPlayerID: G.mazeState?.mazedPlayerID ?? null,
     hasPending,
     skillUsedThisTurn: humanPlayer?.skillUsedThisTurn ?? {},
     hand,
@@ -428,7 +448,13 @@ export function buildActiveSkillContext(input: SkillContextInput): ActiveSkillCo
     lostPlayerIds: activeSkillLostTargetIds(players, seat),
     sameLayerPlayerIds: players
       ? Object.entries(players)
-          .filter(([pid, p]) => pid !== seat && !!p.isAlive && p.currentLayer === humanLayer)
+          .filter(
+            ([pid, p]) =>
+              pid !== seat &&
+              pid !== G.mazeState?.mazedPlayerID &&
+              !!p.isAlive &&
+              p.currentLayer === humanLayer,
+          )
           .map(([pid]) => pid)
       : [],
     discardPile: Array.isArray(G.deck?.discardPile) ? G.deck.discardPile : [],
@@ -441,7 +467,6 @@ export function buildActiveSkillContext(input: SkillContextInput): ActiveSkillCo
     marsBattlefieldActive:
       !!players && !!dreamMasterID && players[dreamMasterID]?.characterId === 'dm_mars_battlefield',
     skillUsedThisGame: humanPlayer?.skillUsedThisGame ?? {},
-    unopenedVaults: Array.isArray(G.vaults) ? unopenedVaultCount(G.vaults) : 0,
     playedCards: Array.isArray(G.playedCardsThisTurn) ? G.playedCardsThisTurn : [],
     usedNightmareCount: typeof G.usedNightmareCount === 'number' ? G.usedNightmareCount : 0,
     ...(seat !== null ? { seat } : {}),
@@ -491,9 +516,10 @@ function skillLayersOf(layers: MatchView['layers'] | undefined): Record<number, 
 
 /** 本人本回合的解封次数是否已用尽（摩羯·节奏 / 水瓶·同流豁免）；全部来自本人视图 */
 export function unlockExhaustedFor(
-  G: Pick<MatchView, 'maxUnlockPerTurn'>,
+  G: Pick<MatchView, 'maxUnlockPerTurn' | 'mazeState'>,
   me: Pick<
     PlayerView,
+    | 'id'
     | 'characterId'
     | 'isAlive'
     | 'currentLayer'
@@ -504,7 +530,7 @@ export function unlockExhaustedFor(
   >,
 ): boolean {
   return unlockLimitExhausted({
-    characterId: me.characterId,
+    characterId: G.mazeState?.mazedPlayerID === me.id ? null : me.characterId,
     isAlive: !!me.isAlive,
     currentLayer: me.currentLayer as number,
     handCount: me.hand?.length ?? me.handCount ?? 0,
@@ -547,75 +573,10 @@ export function nicknameMap(players: MatchView['players'] | undefined): Record<s
     : {};
 }
 
-/** 万有引力池挑选：轮到谁挑；池不存在或顺序为空时回退到 fallback */
+/** docs/manual/04-action-cards.md:222-232，从发动者起按顺时针座次循环。 */
 export function gravityCurrentPicker(
   pending: { pickOrder: readonly string[]; pickCursor: number } | null | undefined,
-  fallback: string,
-): string {
-  return (
-    pending?.pickOrder?.[
-      (pending?.pickCursor ?? 0) % Math.max(1, pending?.pickOrder?.length ?? 1)
-    ] ?? fallback
-  );
-}
-
-// ---------------------------------------------------------------------------
-// 棋局·易位弹窗
-// ---------------------------------------------------------------------------
-
-/** 棋局技能每局最多使用的次数（与引擎的每局限次一致） */
-export const CHESS_MAX_USES = 2;
-/** 棋局技能的登记号（视图里本人的 skillUsedThisGame 以它为键） */
-export const CHESS_SKILL_ID = 'dm_chess.skill_0';
-
-export interface ChessAvailabilityInput {
-  readonly characterId: string;
-  readonly isMyTurn: boolean;
-  readonly turnPhase: string;
-  readonly winner: string | null;
-  /** 此刻有别的待处理事项（出牌意图、各类待结算）占着界面 */
-  readonly busy: boolean;
-  /** 本人这一局已用的次数；视图里看不到时按 0 */
-  readonly usedThisGame: number;
-  /** 还没打开的金库数量：不足 2 个就没有可交换的 */
-  readonly unopenedVaults: number;
-}
-
-/** 棋局·易位此刻能否发动：本人是棋局梦主、行动阶段、次数没用完、至少有 2 个未开金库 */
-export function chessAvailable(input: ChessAvailabilityInput): boolean {
-  return (
-    input.characterId === 'dm_chess' &&
-    input.isMyTurn &&
-    input.turnPhase === 'action' &&
-    !input.winner &&
-    !input.busy &&
-    input.usedThisGame < CHESS_MAX_USES &&
-    input.unopenedVaults >= 2
-  );
-}
-
-/** 本回合对棋局弹窗做过的处理：关闭，或从技能入口主动打开 */
-export interface ChessDialogChoice {
-  readonly turn: number;
-  readonly mode: 'dismissed' | 'shown';
-}
-
-/**
- * 棋局·易位弹窗是否打开。
- * 本回合还没处理过：自动弹出一次；关闭后本回合不再自动弹出；从技能入口主动打开后保持打开直到再次关闭或确认。
- * 记录的是别的回合时按「还没处理过」对待，所以换回合自动恢复。
- */
-export function chessDialogOpen(
-  available: boolean,
-  turnNumber: number,
-  choice: ChessDialogChoice | null,
-): boolean {
-  if (!available) return false;
-  if (choice === null || choice.turn !== turnNumber) return true;
-  return choice.mode === 'shown';
-}
-
-/** 未开启的金库数量 */
-export function unopenedVaultCount(vaults: readonly { readonly isOpened?: unknown }[]): number {
-  return vaults.filter((v) => !v.isOpened).length;
+): string | null {
+  if (!pending || pending.pickOrder.length === 0) return null;
+  return pending.pickOrder[pending.pickCursor % pending.pickOrder.length] ?? null;
 }

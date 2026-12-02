@@ -23,7 +23,13 @@ import { useAuth } from '../../hooks/useAuth';
 import { useAvatar } from '../../hooks/useAvatar';
 import { PixelAvatar } from '../../components/PixelAvatar';
 import { RoomCodeShare } from '../../components/RoomCodeShare';
-import { isRoomMember, resolveGameRedirect, roomPlayerAvatarSeed, startGate } from './roomLogic';
+import {
+  isRoomMember,
+  resolveGameRedirect,
+  roomGamePath,
+  roomPlayerAvatarSeed,
+  startGate,
+} from './roomLogic';
 import { useRoomSync } from './useRoomSync';
 import { Button } from '@/components/ui/button';
 
@@ -127,14 +133,7 @@ export default function Room() {
         online: res.online,
         players: room.players.length,
       });
-      const params = res.online
-        ? new URLSearchParams({ online: '1', code: room.code })
-        : new URLSearchParams({
-            friend: '1',
-            players: String(room.players.length),
-            code: room.code,
-          });
-      navigate(`/game/${res.matchId}?${params.toString()}`, { replace: true });
+      navigate(roomGamePath(room, res.matchId, res.online), { replace: true });
     },
   });
 

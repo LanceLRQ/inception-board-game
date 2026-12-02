@@ -463,3 +463,49 @@ describe('射手·禁足', () => {
     expect(buildPlayArgs(king, '3', null, true)).toEqual(['3', 'action_shoot_assassin']);
   });
 });
+
+describe('迷宫：界面与真实出牌结果一致', () => {
+  it('被困者的嫁接和万有引力置灰，SHOOT 穿梭剂的射击模式仍可用', () => {
+    const s = thiefScene();
+    const target = s.others[0]!;
+    let state = setHand(
+      s.state,
+      s.me,
+      cards('action_graft', 'action_gravity', 'action_shoot_dream_transit'),
+    );
+    state = moveTo(state, target, state.G.players[s.me]!.currentLayer);
+    state = editG(state, (G) => ({
+      ...G,
+      mazeState: { mazedPlayerID: s.me, untilTurnNumber: 99 },
+    }));
+    const rules = derivePlayRules(viewOf(state, s.me), s.me);
+    expect(playBlockReason('action_graft', rules)).toBe('maze');
+    expect(playBlockReason('action_gravity', rules)).toBe('maze');
+    expect(apply(state, s.me, 'playGraft', ['action_graft'])).toBeNull();
+    expect(apply(state, s.me, 'playGravity', ['action_gravity', [target]])).toBeNull();
+    expect(playBlockReason('action_shoot_dream_transit', rules)).toBeNull();
+    expect(
+      apply(state, s.me, 'playShootDreamTransit', ['action_shoot_dream_transit', 'shoot', target]),
+    ).not.toBeNull();
+  });
+
+  it('其他玩家选人时列明迷宫保护的原因，不能以念力牵引指定该座位', () => {
+    const s = thiefScene();
+    const target = s.others[0]!;
+    const state = editG(setHand(s.state, s.me, cards('action_telekinesis')), (G) => ({
+      ...G,
+      mazeState: { mazedPlayerID: target, untilTurnNumber: 99 },
+    }));
+    const view = viewOf(state, s.me);
+    const options = computeTargetOptions({
+      cardId: 'action_telekinesis',
+      players: view.players,
+      viewerLayer: view.players[s.me]!.currentLayer,
+      viewerPlayerID: s.me,
+      mazedPlayerID: view.mazeState!.mazedPlayerID,
+    });
+    expect(options.find((o) => o.id === target)).toMatchObject({ disabled: true, reason: 'maze' });
+    expect(apply(state, s.me, 'playTelekinesis', ['action_telekinesis', target])).toBeNull();
+    expect(apply(state, s.me, 'playTelekinesis', ['action_telekinesis', s.master])).not.toBeNull();
+  });
+});

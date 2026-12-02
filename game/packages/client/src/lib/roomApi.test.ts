@@ -58,7 +58,8 @@ describe('roomApi', () => {
     post.mockRejectedValue(new TypeError('Failed to fetch'));
     get.mockRejectedValue(new TypeError('Failed to fetch'));
     const { roomApi, isMockMode } = await import('./roomApi');
-    const created = await roomApi.createRoom(me, { maxPlayers: 4 });
+    const rules = { exCardsEnabled: true, expansionEnabled: true };
+    const created = await roomApi.createRoom(me, { maxPlayers: 4, ...rules });
     await roomApi.fillAI(created.code);
     const res = await roomApi.startGame(created.code);
     expect(res.online).toBe(false);
@@ -66,7 +67,7 @@ describe('roomApi', () => {
     expect(isMockMode()).toBe(true);
 
     const room = await roomApi.getRoom(created.code);
-    expect(room.status).toBe('playing');
+    expect(room).toMatchObject({ status: 'playing', ...rules });
     expect(room.players).toHaveLength(4);
   });
 

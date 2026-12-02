@@ -51,8 +51,10 @@ describe('resolveGameRedirect', () => {
   });
 
   it('本地模拟：跳到房间编号对应的本地对局', () => {
-    const room = makeRoom({ status: 'playing' });
-    expect(resolveGameRedirect(room, 'p1', true)).toBe('/game/room-1');
+    const room = makeRoom({ status: 'playing', exCardsEnabled: true, expansionEnabled: true });
+    expect(resolveGameRedirect(room, 'p1', true)).toBe(
+      '/game/room-1?friend=1&players=2&code=ABC234&exCardsEnabled=1&expansionEnabled=1',
+    );
   });
 });
 

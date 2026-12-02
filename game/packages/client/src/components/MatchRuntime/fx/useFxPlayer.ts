@@ -8,16 +8,19 @@ import { EMPTY_FX_QUEUE, enqueueCues, finishCue, startNext, type FxQueueState } 
 
 export const FxPlaybackContext = createContext(EMPTY_FX_QUEUE);
 
-export function useFxPlayer(feed: EventFeed): FxQueueState {
+export function useFxPlayer(feed: EventFeed, showDiceDemo: boolean): FxQueueState {
   const [state, setState] = useState(EMPTY_FX_QUEUE);
 
   useEffect(
     () =>
       feed.subscribe((batch) => {
-        const cues = cuesFromEvents(batch.events);
+        // 正式牌桌在掷骰弹层揭点。只有独立的演示事件需要动画层播放骰子。
+        const cues = cuesFromEvents(batch.events).filter(
+          (cue) => cue.kind !== 'dice' || showDiceDemo,
+        );
         if (cues.length > 0) setState((s) => startNext(enqueueCues(s, cues)));
       }),
-    [feed],
+    [feed, showDiceDemo],
   );
 
   const { playing } = state;

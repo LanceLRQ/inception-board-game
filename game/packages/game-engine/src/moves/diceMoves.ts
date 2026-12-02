@@ -15,25 +15,13 @@ import { settleGeminiSync, settleMartyrSacrifice } from './thiefSkillsBoard.js';
 import { settleJokerGamble } from './thiefSkillsCards.js';
 import { settleDrawPhase } from './turnFlow.js';
 
-/**
- * 第 i 颗骰子归谁：SHOOT 类第 1 颗是目标的、其余（天蝎、金牛）是射手的；
- * 多人掷的按名单一人一颗，深空坠落只算掷完时还在场的人（不在场的不掷）
- */
+/** 毒针两颗均归目标；号角用另一道由射手报到的闸门。多人掷骰按座次记录。 */
 function diceOwner(G: SetupState, gate: PendingDiceRoll): (index: number) => string {
-  const { resume } = gate;
-  switch (resume.purpose) {
-    case 'shoot':
-      return (i) => (i === 0 ? resume.targetPlayerID : resume.shooterID);
-    case 'imperial':
-      return (i) => (i === 0 ? resume.targetID : resume.shooterID);
-    default: {
-      const rollers =
-        resume.purpose === 'spaceFall'
-          ? gate.rollers.filter((id) => G.players[id]?.isAlive)
-          : gate.rollers;
-      return (i) => rollers[Math.min(i, rollers.length - 1)] ?? gate.rollers[0]!;
-    }
-  }
+  const rollers =
+    gate.purpose === 'spaceFall'
+      ? gate.rollers.filter((id) => G.players[id]?.isAlive)
+      : gate.rollers;
+  return (i) => rollers[Math.min(i, rollers.length - 1)] ?? gate.rollers[0]!;
 }
 
 /** 按用途掷骰并续接结算 */

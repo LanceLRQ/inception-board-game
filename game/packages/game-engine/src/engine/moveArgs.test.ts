@@ -127,7 +127,7 @@ describe('checkMoveArgs', () => {
     ['masterVaultDecision', ['bribe', { poolIndex: 99 }]],
     ['masterVaultDecision', ['bribe', { poolIndex: -1 }]],
     ['masterVaultDecision', ['nightmare', { targetLayer: 9 }]],
-    ['useChessTranspose', [0, 99]],
+    ['respondChessTranspose', [2, 99]],
     ['playGravity', ['action_gravity', [a, a, a, a, a, a, a, a, a, a, a, a]]],
     ['playGravity', ['action_gravity', ['nobody']]],
     ['doDiscard', [[1]]],

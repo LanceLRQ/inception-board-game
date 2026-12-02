@@ -23,6 +23,7 @@ import { MATCH_MAX_PLAYERS, MATCH_MIN_PLAYERS } from '@icgame/shared';
 import { denyAction } from './engine/actionRights.js';
 import { viewFor } from './engine/matchView.js';
 import { describeMatchEvents } from './engine/matchEvents.js';
+import { validatePeekedVaults } from './engine/stateInvariants.js';
 import { matchOutcome } from './engine/outcome.js';
 import { withAthenaWit } from './engine/athenaWit.js';
 import { recordPlayedCards } from './engine/recordPlayedCards.js';
@@ -140,6 +141,6 @@ export const InceptionCityGame = {
     if (typeof G.dreamMasterID !== 'string') return 'G.dreamMasterID 必须是字符串';
     if (typeof G.layers !== 'object' || G.layers === null) return '缺少 G.layers';
     if (!Array.isArray(G.vaults)) return '缺少 G.vaults';
-    return null;
+    return validatePeekedVaults(G.peekedVaultsByPlayer, G.playerOrder);
   },
 } satisfies GameDef<SetupState>;

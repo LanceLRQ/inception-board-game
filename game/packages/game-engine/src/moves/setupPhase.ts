@@ -1,10 +1,16 @@
 // 准备阶段的 move：选角色占位与开局发牌（随机决定梦主与角色）。
 
-import type { Faction } from '@icgame/shared';
+import { MASTER_CHARACTERS, THIEF_CHARACTERS, type Faction } from '@icgame/shared';
 import { MASTER_POOL, THIEF_POOL } from '../characterPools.js';
 import { applyMercuryRouteExtraFailBribe } from '../engine/skills.js';
 import type { SetupState } from '../setup.js';
 import type { MoveCtx } from './common.js';
+
+const expansionCharacters = new Set(
+  [...MASTER_CHARACTERS, ...THIEF_CHARACTERS]
+    .filter((card) => card.isExpansion)
+    .map((card) => card.id),
+);
 
 export const setupPhaseMoves = {
   // 完成 setup：随机决定梦主，切到 playing 阶段
@@ -15,8 +21,14 @@ export const setupPhaseMoves = {
       const masterID = G.playerOrder[masterIdx]!;
 
       // 给玩家随机分配角色：候选池见 characterPools.ts
-      const masterChar = MASTER_POOL[random.Die(MASTER_POOL.length) - 1]!;
-      const shuffledThieves = random.Shuffle([...THIEF_POOL]);
+      const masterPool = MASTER_POOL.filter(
+        (id) => G.expansionEnabled || !expansionCharacters.has(id),
+      );
+      const thiefPool = THIEF_POOL.filter(
+        (id) => G.expansionEnabled || !expansionCharacters.has(id),
+      );
+      const masterChar = masterPool[random.Die(masterPool.length) - 1]!;
+      const shuffledThieves = random.Shuffle(thiefPool);
 
       const nextPlayers: typeof G.players = { ...G.players };
       let thiefCursor = 0;

@@ -28,18 +28,21 @@ test.describe('Landing Page', () => {
     await page.goto('/');
     await waitForAppReady(page);
 
-    await expect(page.getByRole('link', { name: /单机练习|Single/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /单机练习|Practice/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /多人房间|Multi/ })).toBeVisible();
   });
 
-  test('点击单机练习跳转到 /local', async ({ page }) => {
-    await page.goto('/');
-    await waitForAppReady(page);
-
-    await page.getByRole('link', { name: /单机练习|Single/ }).click();
-    await page.waitForURL(/\/local/);
-    await expect(page.getByRole('heading', { name: /人机对战|Local/ })).toBeVisible({
-      timeout: 5_000,
+  for (const [entry, url] of [
+    [/单机练习|Practice/, '/local'],
+    [/多人房间|Multiplayer/, '/lobby'],
+  ] as const) {
+    test(`点击首页入口跳转到 ${url} 时保留当前文档`, async ({ page }) => {
+      await page.goto('/');
+      await waitForAppReady(page);
+      const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+      await page.getByRole('link', { name: entry }).click();
+      await page.waitForURL((next) => next.pathname === url);
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
     });
-  });
+  }
 });

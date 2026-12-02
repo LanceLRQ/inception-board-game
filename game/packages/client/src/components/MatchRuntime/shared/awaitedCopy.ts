@@ -24,6 +24,35 @@ function shootCardName(cardId: string | null, cardNameOf: (cardId: string) => st
 export function awaitedCopy(awaited: MineAwaited, deps: AwaitedCopyDeps): AwaitedCopy {
   const { nicknameOf, cardNameOf } = deps;
   switch (awaited.kind) {
+    case 'shoot-skill':
+      return {
+        titleKey: `awaited.shootSkill.${awaited.skill}.title`,
+        bodyKey: `awaited.shootSkill.${awaited.skill}.body`,
+        bodyParams: {
+          name: nicknameOf(awaited.targetID),
+          roll: awaited.roll ?? '',
+          count: awaited.targetHandCount,
+        },
+        notes: [],
+      };
+    case 'kill-handover':
+      return {
+        titleKey: 'awaited.handover.title',
+        bodyKey: 'awaited.handover.body',
+        bodyParams: { count: awaited.count, name: nicknameOf(awaited.killerID) },
+        notes: [],
+      };
+    case 'nightmare-unlock':
+    case 'nightmare-params':
+      return {
+        titleKey:
+          awaited.kind === 'nightmare-unlock'
+            ? 'awaited.nightmare.title'
+            : 'awaited.nightmare.choose',
+        bodyKey: 'awaited.nightmare.body',
+        bodyParams: { layer: awaited.layer, card: cardNameOf(awaited.nightmareId) },
+        notes: [],
+      };
     case 'shoot-evade':
       return {
         titleKey: 'awaited.shootEvade.title',

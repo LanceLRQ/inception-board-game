@@ -46,10 +46,10 @@ export const playingTurn = {
     return s;
   },
   // 回合末：还原移形换影快照（对照 docs/manual/04-action-cards.md 移形换影 解析）
-  // + 检查筑梦师·迷宫是否到期（mazeState.untilTurnNumber 已被超过）
+  // + 在被困者自己的回合结束时解除迷宫（旧存档中的到期回合可能仅为估算值）
   onEnd: ({ G, ctx }: { G: SetupState; ctx: BGIOCtx }) => {
     let s = shiftGuardAndRestore(G);
-    if (s.mazeState && G.turnNumber >= s.mazeState.untilTurnNumber) {
+    if (s.mazeState?.mazedPlayerID === ctx.currentPlayer) {
       s = { ...s, mazeState: null };
     }
     // 白羊·星尘：回合末未消费的 pending 强制清空，防卡死

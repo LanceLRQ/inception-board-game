@@ -10,13 +10,12 @@ import {
   applyMercuryReverse,
   applyUranusFirmamentMoveDiscard,
   isDreamMaster,
-  isMazeBlocked,
 } from '../engine/skills.js';
 import { discardCard, drawCards, incrementMoveCounter, movePlayerToLayer } from '../stateOps.js';
 import { type MoveCtx, guardTurnPhase, isAdjacent } from './common.js';
 
 export const actionCardMoves = {
-  // 打出梦魇解封 - 翻开指定层的面朝下梦魇；后续由梦主选择发动/弃掉
+  // 打出梦魇解封 - 翻开指定层的面朝下梦魇；打牌者当即选择发动或弃掉
   // 对照：docs/manual/04-action-cards.md 梦魇解封
   playNightmareUnlock: {
     move: ({ G, ctx }: MoveCtx, cardId: CardID, layer: number) => {
@@ -33,6 +32,7 @@ export const actionCardMoves = {
       s = {
         ...s,
         layers: { ...s.layers, [layer]: { ...ls, nightmareRevealed: true } },
+        pendingNightmareUnlock: { playerID: ctx.currentPlayer, layer, nightmareId: ls.nightmareId },
       };
       return incrementMoveCounter(s);
     },
@@ -209,9 +209,6 @@ export const actionCardMoves = {
       if (!isStringArray(targetIds)) return INVALID_MOVE;
       if (!guardTurnPhase(G, ctx, 'action')) return INVALID_MOVE;
       if (!isCardForPlayMove('playGravity', cardId)) return INVALID_MOVE;
-      for (const tid of targetIds) {
-        if (isMazeBlocked(G, tid, 'playGravity')) return INVALID_MOVE;
-      }
       if (!Array.isArray(targetIds) || targetIds.length < 1 || targetIds.length > 2) {
         return INVALID_MOVE;
       }
@@ -231,12 +228,11 @@ export const actionCardMoves = {
       // 弃掉该牌
       let s = discardCard(G, ctx.currentPlayer, cardId);
 
-      // pickOrder = [bonder, ...targetIds 按 playOrder 排序]
-      const orderIdxMap = new Map<string, number>();
-      G.playerOrder.forEach((pid, i) => orderIdxMap.set(pid, i));
-      const sortedTargets = [...targetIds].sort(
-        (a, b) => (orderIdxMap.get(a) ?? 0) - (orderIdxMap.get(b) ?? 0),
-      );
+      const seat = G.playerOrder.indexOf(ctx.currentPlayer);
+      const sortedTargets = [
+        ...G.playerOrder.slice(seat + 1),
+        ...G.playerOrder.slice(0, seat),
+      ].filter((id) => seen.has(id));
       const pickOrder = [ctx.currentPlayer, ...sortedTargets];
 
       // 按排序后目标顺序收集 target 手牌入 pool，清空 target 手牌
@@ -268,15 +264,12 @@ export const actionCardMoves = {
   },
 
   // 万有引力挑选（picker 从 pool 选 1 张）
-  // MVP 简化：由 bonder 的客户端代理所有 picker 调用（BGIO stages 未启用）
   resolveGravityPick: {
     move: ({ G, ctx }: MoveCtx, cardId: CardID) => {
       const pg = G.pendingGravity;
       if (!pg) return INVALID_MOVE;
-      // 仅 bonder 可驱动（MVP），实际 picker 由 pickOrder[cursor] 决定
-      if (ctx.currentPlayer !== pg.bonderPlayerID) return INVALID_MOVE;
       const picker = pg.pickOrder[pg.pickCursor % pg.pickOrder.length];
-      if (!picker) return INVALID_MOVE;
+      if (ctx.currentPlayer !== picker) return INVALID_MOVE;
       const poolIdx = pg.pool.indexOf(cardId);
       if (poolIdx === -1) return INVALID_MOVE;
       const pickerPlayer = G.players[picker];
@@ -305,7 +298,6 @@ export const actionCardMoves = {
     move: ({ G, ctx }: MoveCtx, cardId: CardID, targetPlayerID: string) => {
       if (!guardTurnPhase(G, ctx, 'action')) return INVALID_MOVE;
       if (!isCardForPlayMove('playResonance', cardId)) return INVALID_MOVE;
-      if (isMazeBlocked(G, targetPlayerID, 'playResonance')) return INVALID_MOVE;
       // 每回合限 1 张
       if (G.pendingResonance) return INVALID_MOVE;
       const self = G.players[ctx.currentPlayer];

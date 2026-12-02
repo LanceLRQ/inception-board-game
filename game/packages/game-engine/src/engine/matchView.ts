@@ -288,6 +288,8 @@ export interface MatchView {
   players: Record<string, PlayerView>;
   layers: Record<number, LayerView>;
   vaults: VaultView[];
+  /** 仅此座位曾见的金库快照；旁观者为空。 */
+  knownVaults: Partial<Record<number, VaultSetup['contentType']>>;
   bribePool: BribeView[];
   deck: DeckView;
 
@@ -309,6 +311,17 @@ export interface MatchView {
   pendingUnlock: PendingUnlockView | null;
   pendingGraft: PendingGraftView | null;
   pendingResonance: PendingResonanceView | null;
+  pendingNightmareUnlock: { playerID: string; layer: number; nightmareId: CardID } | null;
+  pendingNightmareParams: { activatorID: string; layer: number; nightmareId: CardID } | null;
+  pendingChessTranspose: { layer: number; openerID: string } | null;
+  pendingKillHandover: { victimID: string; killerID: string; count: number } | null;
+  pendingShootSkillChoice: {
+    kind: NonNullable<SetupState['pendingShootSkillChoice']>['kind'] | null;
+    shooterID: string;
+    targetPlayerID: string;
+    roll: number | null;
+    deathFaces: number[] | null;
+  } | null;
   pendingGravity: PendingGravityView | null;
   /** 只保留已翻开玩家和本人的条目 */
   shiftSnapshot: Record<string, CardID> | null;
@@ -365,6 +378,7 @@ export const FIELD_DISPOSITION: Record<keyof SetupState, Disposition> = {
   expansionEnabled: 'public',
   layers: 'conditional',
   vaults: 'conditional',
+  peekedVaultsByPlayer: 'conditional',
   bribePool: 'conditional',
   deck: 'public',
   unlockThisTurn: 'public',
@@ -376,6 +390,11 @@ export const FIELD_DISPOSITION: Record<keyof SetupState, Disposition> = {
   pendingGraft: 'public',
   pendingResonance: 'public',
   pendingGravity: 'public',
+  pendingNightmareUnlock: 'public',
+  pendingNightmareParams: 'public',
+  pendingKillHandover: 'public',
+  pendingShootSkillChoice: 'conditional',
+  pendingChessTranspose: 'public',
   shiftSnapshot: 'public',
   pendingResponseWindow: 'public',
   pendingPeekDecision: 'public',
@@ -666,6 +685,8 @@ export function viewFor(G: SetupState, viewer: Viewer, options: MatchViewOptions
   const pendingGraft = G.pendingGraft;
   const pendingResonance = G.pendingResonance;
   const pendingGravity = G.pendingGravity;
+  const shootChoice = G.pendingShootSkillChoice;
+  const seesShootChoice = who.open || who.who === shootChoice?.shooterID;
   const pendingPeekDecision = G.pendingPeekDecision;
   const pendingVaultDecision = G.pendingVaultDecision;
   const sudger = G.pendingSudgerRolls ?? null;
@@ -693,6 +714,7 @@ export function viewFor(G: SetupState, viewer: Viewer, options: MatchViewOptions
     players: entries(G.players, (id, p) => viewPlayer(id, p, who)),
     layers: entries(G.layers as Record<string, LayerSetup>, (_key, l) => viewLayer(l, who, G)),
     vaults: G.vaults.map((v) => viewVault(v, G, who)),
+    knownVaults: who.who === null ? {} : { ...G.peekedVaultsByPlayer[who.who] },
     bribePool: G.bribePool.map((b) => viewBribe(b, G, who)),
     deck: { cardCount: G.deck.cards.length, discardPile: G.deck.discardPile.slice() },
 
@@ -715,6 +737,46 @@ export function viewFor(G: SetupState, viewer: Viewer, options: MatchViewOptions
       ? {
           bonderPlayerID: pendingResonance.bonderPlayerID,
           targetPlayerID: pendingResonance.targetPlayerID,
+        }
+      : null,
+    pendingNightmareUnlock: G.pendingNightmareUnlock
+      ? {
+          playerID: G.pendingNightmareUnlock.playerID,
+          layer: G.pendingNightmareUnlock.layer,
+          nightmareId: G.pendingNightmareUnlock.nightmareId,
+        }
+      : null,
+    pendingNightmareParams: G.pendingNightmareParams
+      ? {
+          activatorID: G.pendingNightmareParams.activatorID,
+          layer: G.pendingNightmareParams.layer,
+          nightmareId: G.pendingNightmareParams.nightmareId,
+        }
+      : null,
+    pendingChessTranspose: G.pendingChessTranspose
+      ? {
+          layer: G.pendingChessTranspose.layer,
+          openerID: G.pendingChessTranspose.openerID,
+        }
+      : null,
+    pendingKillHandover: G.pendingKillHandover
+      ? {
+          victimID: G.pendingKillHandover.victimID,
+          killerID: G.pendingKillHandover.killerID,
+          count: G.pendingKillHandover.count,
+        }
+      : null,
+    pendingShootSkillChoice: shootChoice
+      ? {
+          kind: seesShootChoice ? shootChoice.kind : null,
+          shooterID: shootChoice.shooterID,
+          targetPlayerID: shootChoice.targetPlayerID,
+          roll: shootChoice.roll,
+          deathFaces: seesShootChoice
+            ? shootChoice.resume.purpose === 'shoot'
+              ? shootChoice.resume.deathFaces.slice()
+              : [1]
+            : null,
         }
       : null,
     pendingGravity: pendingGravity

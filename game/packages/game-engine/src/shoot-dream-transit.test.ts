@@ -63,6 +63,7 @@ function makeState(overrides: Partial<SetupState> = {}): SetupState {
       3: mkLayer(3),
       4: mkLayer(4),
     } as SetupState['layers'],
+    peekedVaultsByPlayer: {},
     vaults: [],
     bribePool: [],
     deck: { cards: [] as CardID[], discardPile: [] as CardID[] },

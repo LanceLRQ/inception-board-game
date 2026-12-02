@@ -11,6 +11,7 @@
 // 每个 move 结算后还统一处理「回合主人在自己出牌阶段移到更大数字梦境」的降世神通·降临。
 // 对照：docs/manual/04-action-cards.md 嫁接、万有引力、解封
 
+import { isMazeSelfBlockedMove } from './maze.js';
 import type { SetupState } from '../setup.js';
 import { INVALID_MOVE } from './invalidMove.js';
 import { denyAction } from './actionRights.js';
@@ -41,6 +42,7 @@ export function withSettleGate<M extends Record<string, GatedMove>>(moves: M): M
       const actor = context.playerID ?? context.ctx.currentPlayer;
       if (denyAction(context.G, actor, name) !== null) return INVALID_MOVE;
       if (!checkMoveArgs(context.G, name, rest)) return INVALID_MOVE;
+      if (isMazeSelfBlockedMove(context.G, actor, name)) return INVALID_MOVE;
       const result = original(
         { ...context, ctx: { ...context.ctx, currentPlayer: actor } },
         ...rest,

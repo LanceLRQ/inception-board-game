@@ -210,15 +210,13 @@ export function dealBribeCard(
 
 /**
  * 皇城世界观：收到贿赂牌的玩家视为使用 1 张【SHOOT】，对方掷骰结果 -3。
- * 发起者是金牛时同样可以启动号角：金牛自己的骰不减；rollHorn 在对方未被击杀时才掷。
+ * 发动机会在目标与代价校验通过后消耗；掷骰结算另见 moves/masterSkills.ts。
  * 对照：docs/manual/05-dream-thieves.md 金牛 79 行
  */
-export function applyImperialCityWorldShoot(
+export function spendImperialShootCharge(
   state: SetupState,
   shooterID: string,
   targetID: string,
-  roll: number,
-  rollHorn?: () => number,
 ): SetupState | null {
   const shooter = state.players[shooterID];
   const target = state.players[targetID];
@@ -230,13 +228,25 @@ export function applyImperialCityWorldShoot(
   // 发起者必须有未用掉的机会
   const charges = shooter.imperialShootCharges ?? 0;
   if (charges <= 0) return null;
-  const spent: SetupState = {
+  return {
     ...state,
     players: {
       ...state.players,
       [shooterID]: { ...shooter, imperialShootCharges: charges - 1 },
     },
   };
+}
+
+export function applyImperialCityWorldShoot(
+  state: SetupState,
+  shooterID: string,
+  targetID: string,
+  roll: number,
+  rollHorn?: () => number,
+): SetupState | null {
+  const spent = spendImperialShootCharge(state, shooterID, targetID);
+  if (!spent) return null;
+  const shooter = spent.players[shooterID]!;
   // 普通 SHOOT：deathFaces=[1], moveFaces=[2,3,4]（规则 docs/manual/04-action-cards.md SHOOT 章）
   const modifiedRoll = Math.max(1, roll - 3);
   const baseResult = resolveShootCustom(modifiedRoll, [1], [2, 3, 4]);

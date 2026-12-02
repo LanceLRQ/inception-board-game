@@ -12,7 +12,6 @@ import {
 import {
   activeSkillLostTargetIds,
   bribeHolderIds,
-  chessAvailable,
   deriveHandItems,
   derivePlayRules,
 } from '../../components/MatchRuntime/controllerDerive';
@@ -96,7 +95,7 @@ describe('buildFixtureScenario · 通用', () => {
       // 「所在层心锁为 0」的走查场景本来就有一层被解空
       const layers = Object.values(G.layers).filter((l) => l.layer !== 0);
       const empty = layers.filter((l) => l.heartLockValue === 0);
-      expect(empty).toHaveLength(id === 'skill-unlock-none' ? 1 : 0);
+      expect(empty).toHaveLength(id === 'skill-unlock-none' || G.pendingChessTranspose ? 1 : 0);
       const revealedThieves = Object.values(G.players).filter(
         (p) => p.isRevealed && p.faction === 'thief',
       );
@@ -263,7 +262,7 @@ describe('buildFixtureScenario · 指定人数', () => {
       expect(sc.players).toBe(n);
       expect(sc.view.ctx.playOrder).toHaveLength(n);
       expect(sc.seats).toHaveLength(n);
-      expect(sc.seats.filter((s) => !s.isBot)).toHaveLength(1);
+      expect(sc.seats.filter((s) => !s.isBot)).toHaveLength(id.includes('pending-gravity') ? 2 : 1);
     }
   });
 
@@ -611,25 +610,14 @@ describe('buildFixtureScenario · 意念判官的行动阶段', () => {
 });
 
 describe('buildFixtureScenario · 棋局梦主', () => {
-  it('本人是棋局梦主，行动阶段轮到自己，易位可用', () => {
+  it('盗梦者打开金库前由梦主应答', () => {
     const sc = buildFixtureScenario('master-chess');
     const G = sc.view.G as MatchView;
-    const me = G.players[sc.seat]!;
     expect(sc.seat).toBe(G.dreamMasterID);
-    expect(me.characterId).toBe('dm_chess');
-    expect(G.turnPhase).toBe('action');
-    expect(G.currentPlayerID).toBe(sc.seat);
-    expect(
-      chessAvailable({
-        characterId: me.characterId!,
-        isMyTurn: true,
-        turnPhase: G.turnPhase,
-        winner: null,
-        busy: false,
-        usedThisGame: me.skillUsedThisGame?.['dm_chess.skill_0'] ?? 0,
-        unopenedVaults: G.vaults.filter((v) => !v.isOpened).length,
-      }),
-    ).toBe(true);
+    expect(G.players[sc.seat]!.characterId).toBe('dm_chess');
+    expect(G.pendingChessTranspose).toEqual({ layer: 2, openerID: G.currentPlayerID });
+    expect(G.currentPlayerID).not.toBe(sc.seat);
+    expect(awaitingNotice(G, sc.seat)).toEqual({ mine: true, hasOwnUi: true });
   });
 });
 

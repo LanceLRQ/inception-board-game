@@ -5,6 +5,7 @@
 // 用途：保证 VITE_USE_MOCK_API=1 或后端不可达时，pnpm dev 也能走完好友房流程
 
 import { api, ApiRequestError, getAuthToken } from './api';
+import { readFingerprintConsent } from './privacyConsent';
 import { logger } from './logger';
 
 export interface InitResponse {
@@ -150,14 +151,17 @@ export const identityApi = {
   },
 
   async registerFingerprint(token: string): Promise<void> {
-    if (isOfflineIdentity(token) || getAuthToken() !== token) return;
+    const mayCollect = () => readFingerprintConsent() === 'accepted' && getAuthToken() === token;
+    if (isOfflineIdentity(token) || !mayCollect()) return;
     if (fingerprintRegistration?.token === token) return fingerprintRegistration.attempt;
 
     const attempt: Promise<void> = import('@fingerprintjs/fingerprintjs')
       .then(async ({ load }) => {
+        if (!mayCollect()) return false;
         const agent = await load({ monitoring: false });
+        if (!mayCollect()) return false;
         const { visitorId } = await agent.get();
-        if (getAuthToken() !== token) return false;
+        if (!mayCollect()) return false;
         const { registered } = await api.post<{ registered: boolean }>('/identity/fingerprint', {
           fingerprint: visitorId,
         });

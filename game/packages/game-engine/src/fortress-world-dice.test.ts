@@ -48,12 +48,21 @@ function shootScene(masterChar: CardID, shooterChar: string = 'thief_none'): Set
 }
 
 function shoot(G: SetupState, target: string, ...rolls: number[]) {
-  const res = applyMoveSettled(
+  const random = queued(...rolls);
+  let res = applyMoveSettled(
     game,
     load(G),
     { playerID: 'p1', move: 'playShoot', args: [target, SHOOT] },
-    { random: queued(...rolls) },
+    { random },
   );
+  if (res.ok && res.state.G.pendingShootSkillChoice) {
+    res = applyMoveSettled(
+      game,
+      res.state,
+      { playerID: 'p1', move: 'respondShootSkillChoice', args: [true] },
+      { random },
+    );
+  }
   expect(res.ok, 'playShoot 应被接受').toBe(true);
   if (!res.ok) throw new Error(`被拒绝：${res.reason}`);
   return res.state.G;
@@ -123,7 +132,9 @@ describe('要塞世界观 · 与其他修正的先后', () => {
     const G = shootScene(FORTRESS, 'thief_terrorist');
     const faces = { deathFaces: [1], moveFaces: [2, 3, 4] };
     // 原始 3：狂热 -1 → 2，要塞 -1 → 1：死亡（只有狂热会是移动）
-    const stacked = rollShootOutcome(G, 'p1', 'pM', SHOOT, faces, queued(3), true);
+    const stacked = rollShootOutcome(G, 'p1', 'pM', SHOOT, faces, queued(3), {
+      terroristPenalty: true,
+    });
     expect(stacked.settledRoll).toBe(1);
     expect(stacked.result).toBe('kill');
     const noFortress = rollShootOutcome(
@@ -133,18 +144,21 @@ describe('要塞世界观 · 与其他修正的先后', () => {
       SHOOT,
       faces,
       queued(3),
-      true,
+      { terroristPenalty: true },
     );
     expect(noFortress.settledRoll).toBe(2);
     expect(noFortress.result).toBe('move');
     // 原始 2：狂热 → 1，要塞再减仍是 1
-    expect(rollShootOutcome(G, 'p1', 'pM', SHOOT, faces, queued(2), true).settledRoll).toBe(1);
+    expect(
+      rollShootOutcome(G, 'p1', 'pM', SHOOT, faces, queued(2), { terroristPenalty: true })
+        .settledRoll,
+    ).toBe(1);
   });
 
   it('哈雷·冲击（-2）+ 要塞：叠加后最低为 1', () => {
     const G = shootScene(FORTRESS, 'thief_haley');
     const faces = { deathFaces: [1], moveFaces: [2, 3, 4] };
-    const r = rollShootOutcome(G, 'p1', 'pM', null, faces, queued(4), false, true);
+    const r = rollShootOutcome(G, 'p1', 'pM', null, faces, queued(4), { haleyImpact: true });
     // 4 → 2（哈雷）→ 1（要塞）
     expect(r.settledRoll).toBe(1);
     expect(r.result).toBe('kill');
@@ -162,7 +176,7 @@ describe('要塞世界观 · 与其他修正的先后', () => {
   it('天蝎·毒针：两颗骰相同（差 0 视为 1），要塞不会再减到 0', () => {
     const G = shootScene(FORTRESS, 'thief_scorpius');
     const faces = { deathFaces: [1], moveFaces: [2, 3, 4] };
-    const r = rollShootOutcome(G, 'p1', 'pM', SHOOT, faces, queued(4, 4));
+    const r = rollShootOutcome(G, 'p1', 'pM', SHOOT, faces, queued(4, 4), { scorpius: true });
     expect(r.settledRoll).toBe(1);
   });
 

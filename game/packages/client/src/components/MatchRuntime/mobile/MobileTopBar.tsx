@@ -1,10 +1,10 @@
-// 移动布局顶栏：回合与阶段 · 当前行动者 · 牌库张数 · 主题入口；有截止时间时多一行剩余秒数
+// 移动布局顶栏：回合与阶段 · 当前行动者 · 牌库张数 · 静音开关；有截止时间时多一行剩余秒数
 // 顶部让出刘海 / 状态栏的安全区。
 
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Timer } from 'lucide-react';
-import { ThemeMenu } from '../shared/ThemeMenu';
+import { MatchMuteToggle } from '../shared/MatchMuteToggle';
 import type { MatchController } from '../controllerTypes';
 
 interface MobileTopBarProps {
@@ -40,7 +40,7 @@ export function MobileTopBar({ controller, topRight }: MobileTopBarProps) {
         </p>
       </div>
       {topRight}
-      <ThemeMenu className="size-11" />
+      <MatchMuteToggle />
     </header>
   );
 }

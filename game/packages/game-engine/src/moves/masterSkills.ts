@@ -6,7 +6,7 @@ import { INVALID_MOVE } from '../engine/invalidMove.js';
 import {
   FORTRESS_SKILL_ID,
   applyChessTranspose,
-  applyImperialCityWorldShoot,
+  spendImperialShootCharge,
   applyMarsBattlefieldExchange,
   applyMarsKillDiscardUnlock,
   applyPlutoBurning,
@@ -25,24 +25,35 @@ import { incrementMoveCounter } from '../stateOps.js';
 import type { SetupState } from '../setup.js';
 import { type BGIORandom, type MoveCtx, guardTurnPhase } from './common.js';
 import { openDiceGate } from './diceGate.js';
+import { openVaultAfterTranspose } from './settlement.js';
 import { activateNightmareOnLayer } from './nightmareEffects.js';
 import { getShootProfile } from './shootProfiles.js';
-import { applyShootVariant } from './shootResolution.js';
+import { applyShootVariant, offerShootRoll, settleShootDice } from './shootResolution.js';
 
-/** 皇城视为 SHOOT 的骰子掷完：第 1 颗是目标的，金牛·号角再掷的 1 颗是射手的 */
+/** 皇城视为 SHOOT 的骰子掷完：减 3 后按普通 SHOOT 结算，金牛可以选择发动号角 */
 export function settleImperialShoot(
   G: SetupState,
-  resume: { shooterID: string; targetID: string },
+  resume: { shooterID: string; targetID: string; scorpius?: true },
   random: BGIORandom,
 ): SetupState {
-  const applied = applyImperialCityWorldShoot(
-    G,
-    resume.shooterID,
-    resume.targetID,
-    random.D6(),
-    () => random.D6(),
+  const { shooterID, targetID, scorpius } = resume;
+  const spent = spendImperialShootCharge(G, shooterID, targetID);
+  if (!spent) return G;
+  const opts = getShootProfile('action_shoot')!;
+  return settleShootDice(
+    spent,
+    {
+      purpose: 'shoot',
+      shooterID,
+      targetPlayerID: targetID,
+      cardId: null,
+      deathFaces: opts.deathFaces,
+      opts,
+      world: 'imperial',
+      scorpius,
+    },
+    random,
   );
-  return applied === null ? G : incrementMoveCounter(applied);
 }
 
 /** 金星·镜界复制 SHOOT 的骰子掷完 */
@@ -57,18 +68,15 @@ export function settleVenusMirror(
 }
 
 export const masterSkillMoves = {
-  // 棋局·易位（梦主限定）：交换两个未打开的金库位置，perGame 最多 2 次
-  // 对照：packages/game-engine/src/engine/skills/masterSkills.ts applyChessTranspose
-  useChessTranspose: {
-    move: ({ G, ctx }: MoveCtx, vaultIdx1: number, vaultIdx2: number) => {
-      if (!Number.isInteger(vaultIdx1) || !Number.isInteger(vaultIdx2)) return INVALID_MOVE;
-      if (!G.vaults[vaultIdx1] || !G.vaults[vaultIdx2]) return INVALID_MOVE;
-      if (!guardTurnPhase(G, ctx, 'action')) return INVALID_MOVE;
-      if (ctx.currentPlayer !== G.dreamMasterID) return INVALID_MOVE;
-      const next = applyChessTranspose(G, ctx.currentPlayer, vaultIdx1, vaultIdx2);
-      // applyChessTranspose 拒绝时返回原 state（无变化）
-      if (next === G) return INVALID_MOVE;
-      return next;
+  // docs/manual/06-dream-master.md 棋局：不指定层即跳过，指定时必须是两个未打开金库。
+  respondChessTranspose: {
+    move: ({ G, ctx }: MoveCtx, layerA?: number, layerB?: number) => {
+      if (!G.pendingChessTranspose || G.dreamMasterID !== ctx.currentPlayer) return INVALID_MOVE;
+      if (layerA == null && layerB == null) return openVaultAfterTranspose(G);
+      const a = G.vaults.findIndex((v) => v.layer === layerA);
+      const b = G.vaults.findIndex((v) => v.layer === layerB);
+      const next = applyChessTranspose(G, ctx.currentPlayer, a, b);
+      return next === G ? INVALID_MOVE : openVaultAfterTranspose(next);
     },
     client: false,
   },
@@ -226,16 +234,15 @@ export const masterSkillMoves = {
       if (!guardTurnPhase(G, ctx, 'action')) return INVALID_MOVE;
       const master = G.players[G.dreamMasterID];
       if (!master || master.characterId !== 'dm_imperial_city') return INVALID_MOVE;
-      // 能否发动与点数无关：先按任意点数试一次，能发动才开闸门，由目标掷（见 settleImperialShoot）
-      if (applyImperialCityWorldShoot(G, ctx.currentPlayer, targetID, 1) === null) {
+      // 能否发动与点数无关：先验机会与目标，能发动才开闸门，由目标掷（见 settleImperialShoot）
+      if (!spendImperialShootCharge(G, ctx.currentPlayer, targetID)) {
         return INVALID_MOVE;
       }
-      return openDiceGate(G, {
-        by: ctx.currentPlayer,
-        target: targetID,
-        rollers: [targetID],
-        resume: { purpose: 'imperial', shooterID: ctx.currentPlayer, targetID },
-      })!;
+      return offerShootRoll(G, ctx.currentPlayer, targetID, {
+        purpose: 'imperial',
+        shooterID: ctx.currentPlayer,
+        targetID,
+      });
     },
     client: false,
   },

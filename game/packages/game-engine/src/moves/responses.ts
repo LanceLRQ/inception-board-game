@@ -1,6 +1,7 @@
 // 结算过程中的应答：被 SHOOT 时的双鱼·闪避与恐怖分子·狂热、处女·完美三选一、白羊·星尘。
 // 这些 move 由被点名的玩家在回合外发起，行动权见 engine/actionRights.ts。
 
+import { isMazeSkillDisabled } from '../engine/maze.js';
 import type { CardID } from '@icgame/shared';
 import { INVALID_MOVE } from '../engine/invalidMove.js';
 import {
@@ -20,9 +21,41 @@ import type { SetupState } from '../setup.js';
 import { discardCard, incrementMoveCounter } from '../stateOps.js';
 import type { MoveCtx } from './common.js';
 import { applyNightmareEffect } from './nightmareEffects.js';
-import { resumeShootAfterResponse } from './shootResolution.js';
+import { respondToShootSkill, resumeShootAfterResponse } from './shootResolution.js';
 
 export const responseMoves = {
+  respondKillHandover: {
+    move: ({ G, ctx }: MoveCtx, cards: CardID[]) => {
+      const pending = G.pendingKillHandover;
+      if (!pending || ctx.currentPlayer !== pending.victimID || cards.length !== pending.count)
+        return INVALID_MOVE;
+      const victim = G.players[pending.victimID]!;
+      const killer = G.players[pending.killerID]!;
+      const remaining = [...victim.hand];
+      for (const card of cards) {
+        const index = remaining.indexOf(card);
+        if (index < 0) return INVALID_MOVE;
+        remaining.splice(index, 1);
+      }
+      return incrementMoveCounter({
+        ...G,
+        pendingKillHandover: null,
+        players: {
+          ...G.players,
+          [pending.victimID]: { ...victim, hand: remaining },
+          [pending.killerID]: { ...killer, hand: [...killer.hand, ...cards] },
+        },
+      });
+    },
+    client: false,
+  },
+
+  respondShootSkillChoice: {
+    move: ({ G, ctx }: MoveCtx, activate: boolean) =>
+      respondToShootSkill(G, ctx.currentPlayer, activate),
+    client: false,
+  },
+
   // 双鱼·闪避（skill_0）· SHOOT 响应窗口
   //   pendingShootResponse 由 applyShootVariant 在 pre-roll 阶段挂起；本 move 由目标双鱼消费
   //   evade 分支：移到 currentLayer-1 + 翻面 + 弃 SHOOT 卡
@@ -144,6 +177,7 @@ export const responseMoves = {
         return incrementMoveCounter({ ...G, pendingVirgoChoice: null });
       }
 
+      if (isMazeSkillDisabled(G, pending.virgoID)) return INVALID_MOVE;
       let next: SetupState | null;
       if (choice === 'revive') {
         const targetID = params?.targetID;

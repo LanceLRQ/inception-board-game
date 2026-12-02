@@ -44,6 +44,8 @@ export default function Game() {
     return (
       <LocalMatchRuntime
         playerCount={resolved.players}
+        exCardsEnabled={search.get('exCardsEnabled') === '1'}
+        expansionEnabled={search.get('expansionEnabled') === '1'}
         matchId={matchId}
         topRight={roomCode && <RoomCodeBadge code={roomCode} />}
         onRestart={() => navigate('/lobby')}

@@ -78,30 +78,46 @@ export async function seedSave(page: Page, meta: SeedMeta, state?: unknown): Pro
   );
 }
 
-/** 读存档摘要里的回合数与版本号；没有存档返回 null */
-export async function readSavedMeta(page: Page): Promise<{ turn: number; stateID: number } | null> {
+/** 读测试浏览器中的一个存档键；没有存档返回 null。 */
+async function readSavedRecord<T>(page: Page, key: string): Promise<T | null> {
   return page.evaluate(
-    ([db, store, key]) =>
-      new Promise<{ turn: number; stateID: number } | null>((resolve) => {
-        const open = indexedDB.open(db as string, 1);
-        open.onupgradeneeded = () => {
-          // 库还不存在（尚未写过存档）：建出空仓库，读到 undefined
-          open.result.createObjectStore(store as string);
-        };
+    ([db, store, recordKey]) =>
+      new Promise<T | null>((resolve) => {
+        const open = indexedDB.open(db, 1);
+        open.onupgradeneeded = () => open.result.createObjectStore(store);
         open.onerror = () => resolve(null);
         open.onsuccess = () => {
-          const get = open.result
-            .transaction(store as string, 'readonly')
-            .objectStore(store as string)
-            .get(key as string);
+          const get = open.result.transaction(store, 'readonly').objectStore(store).get(recordKey);
           get.onsuccess = () => {
             open.result.close();
-            const v = get.result as { turn?: number; stateID?: number } | undefined;
-            resolve(v ? { turn: v.turn ?? -1, stateID: v.stateID ?? -1 } : null);
+            resolve((get.result as T | undefined) ?? null);
           };
           get.onerror = () => resolve(null);
         };
       }),
-    [SAVE_DB, SAVE_STORE, META_KEY] as const,
+    [SAVE_DB, SAVE_STORE, key] as const,
   );
+}
+
+/** 读存档摘要里的回合数与版本号；没有存档返回 null */
+export async function readSavedMeta(page: Page): Promise<{ turn: number; stateID: number } | null> {
+  const meta = await readSavedRecord<SeedMeta>(page, META_KEY);
+  return meta && { turn: meta.turn ?? -1, stateID: meta.stateID ?? -1 };
+}
+
+type SavedRules = { exCardsEnabled: boolean; expansionEnabled: boolean };
+
+/** 从已落盘的引擎状态核对 Worker 实际创建的人数与房规。 */
+export async function readSavedSetup(page: Page) {
+  const record = await readSavedRecord<{ state: { ctx: { numPlayers: number }; G: SavedRules } }>(
+    page,
+    STATE_KEY,
+  );
+  if (!record) return null;
+  const { ctx, G } = record.state;
+  return {
+    numPlayers: ctx.numPlayers,
+    exCardsEnabled: G.exCardsEnabled,
+    expansionEnabled: G.expansionEnabled,
+  };
 }

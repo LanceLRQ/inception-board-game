@@ -10,6 +10,18 @@ export function isRoomMember(room: RoomState | null, playerId: string | null | u
   return room.players.some((p) => p.playerId === playerId);
 }
 
+/** 本地模拟房间从地址恢复开局人数与规则；联机房规保留在服务端。 */
+export function roomGamePath(room: RoomState, matchId: string, online: boolean): string {
+  const params = online
+    ? new URLSearchParams({ online: '1', code: room.code })
+    : new URLSearchParams({ friend: '1', players: String(room.players.length), code: room.code });
+  if (!online) {
+    if (room.exCardsEnabled) params.set('exCardsEnabled', '1');
+    if (room.expansionEnabled) params.set('expansionEnabled', '1');
+  }
+  return `/game/${matchId}?${params.toString()}`;
+}
+
 /** 房间已开始且本人在成员里时返回要跳转的地址，否则返回 null */
 export function resolveGameRedirect(
   room: RoomState | null,
@@ -17,9 +29,7 @@ export function resolveGameRedirect(
   mockMode: boolean,
 ): string | null {
   if (!room || room.status !== 'playing' || !isRoomMember(room, playerId)) return null;
-  if (mockMode) return `/game/${room.id}`;
-  const params = new URLSearchParams({ online: '1', code: room.code });
-  return `/game/${room.matchId ?? room.id}?${params.toString()}`;
+  return roomGamePath(room, room.matchId ?? room.id, !mockMode);
 }
 
 /** 开始按钮的状态：人数够才可点；不够时给出还差几人 */

@@ -3,14 +3,14 @@
 // 供 UI 把 card ID 渲染为中文名 / 图标 / 可用行动
 
 import { getCardById, ensureRegistered } from '@icgame/shared';
-import type { CardDefinition, ActionCardDefinition, CardID } from '@icgame/shared';
+import type { CardDefinition, ActionCardDefinition, CardID, SkillDefinition } from '@icgame/shared';
+import { logger } from '@/lib/logger';
 import { getBaseCharacterId, getCharacterFace } from '@icgame/game-engine';
 
 // 首次 import 时静态注册所有卡牌
 const regErrors = ensureRegistered();
 if (regErrors.length > 0) {
-  // 只在 dev 打印；注册错误是构建期问题，线上被 validateAllCards CI 挡住
-  console.warn('[cards] registration errors', regErrors);
+  logger.warn('game/cards', 'registration errors', regErrors);
 }
 
 export type CardMeta = CardDefinition;
@@ -29,7 +29,7 @@ export function getCardName(id: string): string {
  */
 export function getCharacterSkillSummary(characterId: string): {
   name: string;
-  skills: Array<{ name: string; description: string }>;
+  skills: readonly SkillDefinition[];
   worldView?: { name: string; description: string };
 } | null {
   const card = getCardById(getBaseCharacterId(characterId as CardID));
@@ -40,7 +40,7 @@ export function getCharacterSkillSummary(characterId: string): {
   const side = isBack ? ch.back! : ch.front;
   return {
     name: isBack ? side.sideName : ch.name,
-    skills: side.skills.map((s) => ({ name: s.name, description: s.description })),
+    skills: side.skills,
     ...(side.worldView
       ? { worldView: { name: side.worldView.name, description: side.worldView.description } }
       : {}),

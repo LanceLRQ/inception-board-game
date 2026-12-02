@@ -10,6 +10,7 @@
 
 import type { SetupState, PlayerSetup, LayerSetup } from '../setup.js';
 import type { Layer } from '@icgame/shared';
+import { isMazeSkillDisabled } from './maze.js';
 
 export const LOST_LAYER: Layer = 0 as Layer;
 
@@ -113,8 +114,41 @@ export function sendToLimbo(state: SetupState, playerID: string): SetupState {
   };
 }
 
+/** docs/manual/05-dream-thieves.md 白羊·星尘：仅在仍能发动技能的白羊存活时触发。 */
+export function findAliveAriesID(state: SetupState): string | null {
+  return (
+    state.playerOrder.find((id) => {
+      const player = state.players[id];
+      return (
+        player?.isAlive && player.characterId === 'thief_aries' && !isMazeSkillDisabled(state, id)
+      );
+    }) ?? null
+  );
+}
+
+function ariesForKill(state: SetupState, victimID: string, victimLayer: number): string | null {
+  const layer = state.layers[victimLayer];
+  if (
+    victimID === state.dreamMasterID ||
+    victimLayer < 1 ||
+    !layer?.nightmareId ||
+    layer.nightmareRevealed
+  )
+    return null;
+  const ariesID = findAliveAriesID(state);
+  return ariesID === victimID ? null : ariesID;
+}
+
+export function canAriesStardustTrigger(
+  state: SetupState,
+  victimID: string,
+  victimLayer: number,
+): boolean {
+  return ariesForKill(state, victimID, victimLayer) !== null;
+}
+
 /**
- * 被击杀：在 sendToLimbo 之上，被害者把手牌的前 handoverCount 张交给凶手（不足则全给），
+ * 被击杀：在 sendToLimbo 之上，被害者选择 handoverCount 张交给凶手（无需选择时当即全给），
  * 凶手的击杀计数 +1。默认张数见 KILL_HANDOVER_COUNT；雅典娜·惊叹取走全部手牌。
  * 对照：03-game-flow 死亡
  * 被害者已死在迷失层时是空操作，不会重复交牌。
@@ -130,22 +164,31 @@ export function killPlayer(
   if (!victim || !killer) return state;
   if (victim.currentLayer === LOST_LAYER && !victim.isAlive) return state;
 
-  const handover = victim.hand.slice(0, handoverCount);
+  const needsChoice = victim.hand.length > handoverCount;
+  const handover = needsChoice ? [] : victim.hand;
   const limbo = sendToLimbo(state, victimID);
   const killerAfter = limbo.players[killerID]!;
   const skillUsedThisTurn =
-    killer.characterId === 'thief_sagittarius'
+    killer.characterId === 'thief_sagittarius' && !isMazeSkillDisabled(state, killerID)
       ? {
           ...killerAfter.skillUsedThisTurn,
           [SAGITTARIUS_KILLS_THIS_TURN_KEY]:
             (killerAfter.skillUsedThisTurn[SAGITTARIUS_KILLS_THIS_TURN_KEY] ?? 0) + 1,
         }
       : killerAfter.skillUsedThisTurn;
+  // docs/manual/05-dream-thieves.md 白羊、射手：所有击杀均在死亡时触发，交牌应答不再重放击杀。
+  const ariesID = ariesForKill(limbo, victimID, victim.currentLayer);
   return {
     ...limbo,
+    pendingAriesChoice: ariesID
+      ? { ariesID, victimID, victimLayer: victim.currentLayer }
+      : limbo.pendingAriesChoice,
+    pendingKillHandover: needsChoice
+      ? { victimID, killerID, count: handoverCount }
+      : limbo.pendingKillHandover,
     players: {
       ...limbo.players,
-      [victimID]: { ...limbo.players[victimID]!, hand: victim.hand.slice(handoverCount) },
+      [victimID]: { ...limbo.players[victimID]!, hand: needsChoice ? victim.hand : [] },
       [killerID]: {
         ...limbo.players[killerID]!,
         hand: [...limbo.players[killerID]!.hand, ...handover],

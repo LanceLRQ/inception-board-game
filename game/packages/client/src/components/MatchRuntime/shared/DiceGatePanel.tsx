@@ -1,13 +1,14 @@
 // 掷骰弹层：引擎在掷骰之前停下等被点名的人报到。被点名且还没掷的人看到「掷骰」按钮，
 // 其他人看到等待进度（多人时「正在等待其他玩家 x/n」，已掷的打勾）。点数由引擎在全员报到后掷出，
-// 结果由动画层播放（dice_rolled）。到时限由服务端（本地对局由 Worker）代掷；固定场景不推进，不显示倒计时。
+// 结果在本弹层内落定后揭示。到时限由服务端（本地对局由 Worker）代掷；固定场景不推进，不显示倒计时。
 // 两个布局共用，样式钩子类名：ms-response / ms-btn。
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useReducedMotionConfig } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { Check, Dices, Hourglass } from 'lucide-react';
 import { DICE_ROLL_TIMEOUT_MS } from '@icgame/game-engine';
+import { useSoundEffect } from '../../../hooks/useSoundEffect';
 import { Dialog } from '../../ui/dialog';
 import { Die3D } from '../../Die/Die3D';
 import type { MatchController } from '../controllerTypes';
@@ -49,11 +50,35 @@ function DicePresentation({ controller }: { controller: MatchController }) {
   const rollSeconds = reducedMotion ? 0 : 0.85;
   const open = key !== null && closed !== key && (!controller.winner || review === key);
   const showingResult = open && gate === null;
+  const resultId = showingResult ? result?.id : undefined;
+  const [settledId, setSettledId] = useState<number>();
+  const startedId = useRef<number>(undefined);
+  const soundedId = useRef<number>(undefined);
+  const play = useSoundEffect();
+  if (reducedMotion && resultId !== undefined && settledId !== resultId) {
+    setSettledId(resultId);
+  }
+  const settled = resultId !== undefined && settledId === resultId;
+
   useEffect(() => {
-    if (!showingResult || key === null) return;
-    const timer = window.setTimeout(() => setClosed(key), rollSeconds * 1000 + 2000);
+    if (resultId === undefined || settled) return;
+    if (startedId.current !== resultId) {
+      startedId.current = resultId;
+      play('dice-start');
+    }
+    const timer = window.setTimeout(() => setSettledId(resultId), rollSeconds * 1000);
     return () => window.clearTimeout(timer);
-  }, [showingResult, key, rollSeconds]);
+  }, [resultId, settled, rollSeconds, play]);
+
+  useEffect(() => {
+    if (resultId === undefined || !settled) return;
+    if (soundedId.current !== resultId) {
+      soundedId.current = resultId;
+      play('dice-land');
+    }
+    const timer = window.setTimeout(() => setClosed(key), 2000);
+    return () => window.clearTimeout(timer);
+  }, [resultId, settled, key, play]);
   if (!key) return null;
   const name = (id: string) =>
     id === controller.viewerSeat ? t('fx.you') : controller.nicknameOf(id);
@@ -117,17 +142,17 @@ function DicePresentation({ controller }: { controller: MatchController }) {
               {result!.rolls.map((row) => (
                 <div key={row.player}>
                   <span>{name(row.player)}</span>
-                  <div>
+                  <div aria-hidden>
                     {row.dice.map((value, i) => (
                       <Die3D
                         key={`${result!.id}:${row.player}:${i}`}
                         value={value}
                         size={64}
-                        seconds={rollSeconds}
+                        seconds={settled ? 0 : rollSeconds}
                       />
                     ))}
                   </div>
-                  <strong>{row.dice.join('、')} 点</strong>
+                  {settled && <strong>{row.dice.join('、')} 点</strong>}
                 </div>
               ))}
             </div>
@@ -150,7 +175,9 @@ function DicePresentation({ controller }: { controller: MatchController }) {
               : gate.canRoll
                 ? '准备好后点击掷骰'
                 : t('diceGate.waiting', { done: gate.rolledCount, total: gate.rollers.length })
-            : '掷骰结束后 2 秒自动收起。'}
+            : settled
+              ? '掷骰结束后 2 秒自动收起。'
+              : '掷骰中…'}
         </p>
         {seconds !== null && (
           <p className="tabletop-dice-description">{t('diceGate.auto', { n: seconds })}</p>

@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { MatchView } from '@icgame/game-engine';
 import { buildFixtureScenario } from '../../../match/fixtures/buildScenario';
-import { GENERIC_BACK_IMAGES } from '../../../lib/cardImages';
 import { adaptViewToStage } from './viewAdapter';
 import { buildSeatViews, worldViewNames } from './seatModel';
 
@@ -14,14 +13,6 @@ function stageOf(id: 'thief' | 'master') {
   })!;
   return state;
 }
-
-describe('buildSeatViews · 头像', () => {
-  it('每个座位带着自己的头像种子，且各不相同', () => {
-    const slots = buildSeatViews(stageOf('thief'), undefined);
-    expect(slots.every((s) => s.avatarSeed.length > 0)).toBe(true);
-    expect(new Set(slots.map((s) => s.avatarSeed)).size).toBe(slots.length);
-  });
-});
 
 describe('buildSeatViews', () => {
   it('盗梦者视角：梦主排首位，每个玩家一格', () => {
@@ -54,14 +45,10 @@ describe('buildSeatViews', () => {
       (s) => !s.isViewer && !s.isMaster && !state.players[s.id]!.isRevealed,
     );
     expect(others.length).toBeGreaterThan(0);
-    for (const s of others) {
-      expect(s.characterId).toBe(state.players[s.id]!.characterId);
-      expect(s.characterName).toBeTruthy();
-      expect(s.imageUrl).not.toBe(GENERIC_BACK_IMAGES.thief);
-    }
+    for (const s of others) expect(s.characterId).toBe(state.players[s.id]!.characterId);
   });
 
-  it('视图里还没有角色时显示阵营背面，且没有可看详情的角色', () => {
+  it('视图里还没有角色时没有可看详情的角色', () => {
     const state = stageOf('thief');
     const id = state.playerOrder.find((p) => p !== state.viewerID && p !== state.dreamMasterID)!;
     const blank = {
@@ -70,7 +57,6 @@ describe('buildSeatViews', () => {
     };
     const seat = buildSeatViews(blank, undefined).find((s) => s.id === id)!;
     expect(seat.characterId).toBeNull();
-    expect(seat.imageUrl).toBe(GENERIC_BACK_IMAGES.thief);
   });
 
   it('本人与梦主的角色始终可见', () => {
@@ -108,17 +94,7 @@ describe('buildSeatViews', () => {
   });
 });
 
-describe('buildSeatViews · 角色名与翻开状态', () => {
-  it('本人与梦主有角色名，未翻开的他人没有', () => {
-    const state = stageOf('thief');
-    const seats = buildSeatViews(state, undefined);
-    expect(seats.find((s) => s.isViewer)!.characterName).toBeTruthy();
-    expect(seats.find((s) => s.isMaster)!.characterName).toBeTruthy();
-    for (const s of seats.filter((x) => x.characterId === null)) {
-      expect(s.characterName).toBeNull();
-    }
-  });
-
+describe('buildSeatViews · 翻开状态', () => {
   it('isRevealed 与状态里的翻开标记一致', () => {
     const state = stageOf('thief');
     for (const s of buildSeatViews(state, undefined)) {

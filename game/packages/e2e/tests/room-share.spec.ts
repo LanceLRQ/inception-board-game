@@ -36,7 +36,7 @@ test.describe('房间码分享', () => {
         clipboard.writeText = async (value) => {
           await writeText(value);
           await (
-            window as Window & { observeClipboardWrite: (text: string) => Promise<void> }
+            window as typeof window & { observeClipboardWrite: (text: string) => Promise<void> }
           ).observeClipboardWrite(value);
         };
       });

@@ -17,6 +17,7 @@ export default function Settings() {
       </SettingsGroup>
       <SettingsGroup title={t('settings.appearance')}>
         <div className="max-w-xl space-y-3">
+          <p className="text-sm text-muted-foreground">{t('settings.appearanceScope')}</p>
           <h3 className="text-sm font-semibold">{t('settings.theme')}</h3>
           <ThemePicker compact />
           <EffectSettings className="mt-5 border-t border-line pt-4" />

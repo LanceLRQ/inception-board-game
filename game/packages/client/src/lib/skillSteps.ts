@@ -186,7 +186,7 @@ export function playerChoicesFor(
   aliveIds: readonly string[],
   lostIds: readonly string[],
 ): readonly string[] {
-  return skill.targets?.(ctx, picks) ?? targetIdsFor(skill, ctx, aliveIds, lostIds);
+  return targetIdsFor(skill, ctx, aliveIds, lostIds, picks);
 }
 
 /** 层步骤：可选的层 */
