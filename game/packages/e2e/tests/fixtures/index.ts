@@ -155,24 +155,25 @@ export async function pickCardsToDiscard(page: Page, required: number): Promise<
  * 返回这一轮是否答复过。
  */
 export async function answerAwaitedResponse(page: Page): Promise<boolean> {
+  const clickResponse = async (action: Locator) => {
+    await action.click({ timeout: 1_500 });
+    // 本地 Worker 的回包可能晚于这次点击，留出一轮时间更新应答界面。
+    await page.waitForTimeout(150);
+    return true;
+  };
   // 掷骰闸门点名了真人（被 Bot 的 SHOOT 打中等）：掷骰
   const roll = page.getByTestId('dice-roll-button');
   if ((await roll.isVisible()) && (await roll.isEnabled())) {
-    await roll.click({ timeout: 1_500 });
-    return true;
+    return clickResponse(roll);
   }
   // Bot 打出【解封】后，真人在响应窗口里：放弃响应
-  const unlockPass = page.getByTestId('unlock-response-pass');
-  if (await unlockPass.isVisible()) {
-    await unlockPass.click({ timeout: 1_500 });
-    return true;
-  }
+  const unlockPass = page.getByTestId('unlock-response-pass').and(page.locator(':enabled'));
+  if (await unlockPass.isVisible()) return clickResponse(unlockPass);
   const panel = page.getByTestId('awaited-window');
   if (!(await panel.isVisible())) return false;
   const decline = panel.locator('[data-testid^="awaited-action-"][data-decline="true"]').first();
   if (await decline.isVisible()) {
-    await decline.click({ timeout: 1_500 });
-    return true;
+    return clickResponse(decline);
   }
   const split = panel.getByTestId('awaited-action-split');
   const pick = panel.getByTestId('awaited-action-pick');
@@ -180,21 +181,18 @@ export async function answerAwaitedResponse(page: Page): Promise<boolean> {
   const discard = panel.getByTestId('awaited-action-discard');
   if (await split.isVisible()) {
     await split.click({ timeout: 1_500 });
-    await page.getByTestId('awaited-sheet-confirm').click({ timeout: 1_500 });
-  } else if (await pick.isVisible()) {
-    await pick.click({ timeout: 1_500 });
-    await page.getByTestId('awaited-take-1').click({ timeout: 1_500 });
-  } else if (await dice.isVisible()) {
-    await dice.click({ timeout: 1_500 });
-  } else if (await discard.isVisible()) {
-    await discard.click({ timeout: 1_500 });
-  } else {
-    return false;
+    return clickResponse(page.getByTestId('awaited-sheet-confirm'));
   }
-  return true;
+  if (await pick.isVisible()) {
+    await pick.click({ timeout: 1_500 });
+    return clickResponse(page.getByTestId('awaited-take-1'));
+  }
+  if (await dice.isVisible()) return clickResponse(dice);
+  if (await discard.isVisible()) return clickResponse(discard);
+  return false;
 }
 
-/** 等操作出现且掷骰窗关闭，等待期间随时答复轮到真人的应答。 */
+/** 等操作出现且掷骰窗、解封响应窗关闭，等待期间随时答复轮到真人的应答。 */
 export async function waitVisibleAnswering(
   page: Page,
   target: Locator,
@@ -202,15 +200,23 @@ export async function waitVisibleAnswering(
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   const diceGate = page.getByTestId('dice-gate');
+  const unlockWindow = page.getByTestId('unlock-response-window');
   while (Date.now() < deadline) {
     try {
       if (await answerAwaitedResponse(page)) continue;
     } catch {
       /* 窗口刚好消失，下一轮再看 */
     }
-    if ((await target.isVisible()) && !(await diceGate.isVisible())) return;
+    if (
+      (await target.isVisible()) &&
+      !(await diceGate.isVisible()) &&
+      !(await unlockWindow.isVisible())
+    ) {
+      return;
+    }
     await page.waitForTimeout(250);
   }
   await expect(diceGate).toBeHidden({ timeout: 1_000 });
+  await expect(unlockWindow).toBeHidden({ timeout: 1_000 });
   await target.waitFor({ state: 'visible', timeout: 1_000 });
 }

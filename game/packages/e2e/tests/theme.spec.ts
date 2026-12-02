@@ -1,13 +1,16 @@
 // 主题机制 E2E：主题 id 与明暗属性、主题单选组、旧存储值回落
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   test,
   expect,
+  createConsoleErrorRecorder,
   isMobileProject,
   isNarrowViewport,
   waitForAppReady,
 } from './fixtures/index.js';
+import { expectNoHorizontalOverflow } from './fixtures/responsive.js';
+import { API_BASE, mockLobbyAndSettings } from './fixtures/roomSession.js';
 
 /** 在页面加载前写入主题，模拟用户上次选择的主题 */
 async function preselectTheme(page: Page, id: string): Promise<void> {
@@ -51,12 +54,130 @@ const SWITCHABLE_THEMES = [
     scheme: 'light',
   },
 ] as const;
+const ALL_THEMES = [{ id: 'noir', label: '深眠影院' }, ...SWITCHABLE_THEMES] as const;
 
 // 新牌桌与弹层共用暗色样式；主题偏好仍应用在对局外。
 const LEGACY_STAGE = ['noir-stage', ...SWITCHABLE_THEMES.map((th) => th.stage)]
   .map((id) => `[data-testid="${id}"]`)
   .join(', ');
 const TABLETOP_ACCENT = '#D5B276';
+
+async function expectThemeContrast(
+  target: Locator,
+  property: 'color' | 'outlineColor' | 'accentColor' = 'color',
+  minimum = 4.5,
+): Promise<void> {
+  await expect(target).toBeVisible();
+  const ratio = await target.evaluate((el, property) => {
+    const styles = [getComputedStyle(el)];
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      styles.push(getComputedStyle(parent));
+    }
+    if (styles.some((style) => Number(style.opacity) === 0)) return 1;
+    const style = styles[0]!;
+    if (
+      property === 'outlineColor' &&
+      (!el.matches(':focus-visible') ||
+        style.outlineStyle === 'none' ||
+        Number.parseFloat(style.outlineWidth) === 0)
+    ) {
+      return 1;
+    }
+    const c = document.createElement('canvas').getContext('2d')!;
+    const paint = (color: string) => {
+      c.fillStyle = 'transparent';
+      c.fillStyle = color;
+      c.fillRect(0, 0, 1, 1);
+    };
+    const luminance = () => {
+      const [r, g, b] = Array.from(c.getImageData(0, 0, 1, 1).data, (value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const foreground = style[property];
+    // 外描边紧邻控件外侧的底色，输入值和按钮文案则位于控件自身底色上。
+    if (property === 'outlineColor') styles.shift();
+    // 画布可把浏览器返回的 rgba()、color() 等格式统一转为 sRGB，并合成半透明色。
+    for (const { backgroundColor } of styles.reverse()) paint(backgroundColor);
+    const background = luminance();
+    paint(foreground);
+    const ink = luminance();
+    return (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05);
+  }, property);
+  expect(ratio, `${target} ${property} 的对比度`).toBeGreaterThanOrEqual(minimum);
+}
+
+test.describe('主题 Theme · 大厅与设置', () => {
+  for (const theme of ALL_THEMES) {
+    test(`${theme.label}：文字、表单控件、键盘焦点和错误提示可见`, async ({ page }) => {
+      const { errors } = createConsoleErrorRecorder(page);
+      await preselectTheme(page, theme.id);
+      await mockLobbyAndSettings(page);
+      // 用空响应触发重新生成失败，让测试可同时要求浏览器无 HTTP 状态错误日志。
+      await page.route(`${API_BASE}/identity/rotate-recovery-code`, (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: '' }),
+      );
+      const main = page.getByRole('main');
+      const title = main.getByRole('heading', { level: 1 });
+      const html = page.locator('html');
+
+      await page.goto('/lobby');
+      await expect(html).toHaveAttribute('data-theme', theme.id);
+      await expect(title).toHaveText(/\S/);
+      await expectThemeContrast(title);
+      const code = main.getByRole('textbox', { name: /房间码|Room code/i });
+      const join = main.getByTestId('lobby-join');
+      await code.fill('ABC-23');
+      await expect(code).toHaveValue('ABC-23');
+      await expectThemeContrast(code);
+      await expect(join).toBeEnabled();
+      await expect(join).toHaveText(/\S/);
+      await expectThemeContrast(join);
+      await code.press('End');
+      await expect(code).toBeFocused();
+      await expectThemeContrast(code, 'outlineColor', 3);
+      await code.press('Enter');
+      const joinError = main
+        .getByRole('alert')
+        .filter({ hasText: /房间码格式不对|Invalid room code/ });
+      await expect(code).toHaveAttribute('aria-invalid', 'true');
+      await expectThemeContrast(joinError);
+      await expectNoHorizontalOverflow(page);
+
+      await page.goto('/settings');
+      await expect(html).toHaveAttribute('data-theme', theme.id);
+      await expect(title).toHaveText(/\S/);
+      await expectThemeContrast(title);
+      const themes = main.getByRole('radiogroup', { name: /选择主题|Choose theme/ });
+      await expect(themes.getByRole('radio')).toHaveCount(ALL_THEMES.length);
+      await expect(themes.getByTestId(`theme-option-${theme.id}`)).toBeChecked();
+      const volume = main.getByRole('slider', { name: /音量|Volume/ });
+      await expect(volume).toBeEnabled();
+      await expectThemeContrast(volume, 'accentColor', 3);
+      await volume.press('Home');
+      await expect(volume).toHaveValue('0');
+      await expect(volume).toBeFocused();
+      await expectThemeContrast(volume, 'outlineColor', 3);
+
+      const account = main.getByTestId('settings-account');
+      const rotate = account.getByTestId('settings-rotate');
+      await expect(rotate).toHaveText(/\S/);
+      await expectThemeContrast(rotate);
+      await rotate.click();
+      await expect(page.getByTestId('settings-rotate-confirm')).toBeVisible();
+      await page.getByTestId('settings-rotate-confirm-yes').click();
+      const rotateError = account
+        .getByRole('alert')
+        .filter({ hasText: /网络或服务端出错|Network or server error/ });
+      // 现有错误色单独保留最低可辨识阈值，避免透明色或与底色重合。
+      await expectThemeContrast(rotateError, 'color', 3);
+      await expectNoHorizontalOverflow(page);
+      expect(errors).toEqual([]);
+    });
+  }
+});
 
 test.describe('主题 Theme', () => {
   test('默认主题为深眠影院，根元素带主题与明暗属性', async ({ page }) => {
@@ -665,8 +786,7 @@ test.describe('主题 Theme · 牌桌的梦境层卡片', () => {
     { w: 1024, h: 768, players: 10 },
     { w: 1280, h: 800, players: 6 },
   ] as const;
-  const ALL = [{ id: 'noir', label: '深眠影院' }, ...SWITCHABLE_THEMES];
-  for (const theme of ALL) {
+  for (const theme of ALL_THEMES) {
     for (const c of CASES) {
       test(`${theme.label} ${c.w}×${c.h}、${c.players} 人：各层文字与按钮都在各自卡片之内（含逐层设为焦点层）`, async ({
         page,

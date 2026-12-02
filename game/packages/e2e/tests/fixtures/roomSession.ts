@@ -102,3 +102,18 @@ export async function mockRoomSession(
   });
   return { polls: () => polls };
 }
+
+/** 给大厅和设置页提供与真实接口形状一致的空数据。 */
+export async function mockLobbyAndSettings(page: Page): Promise<void> {
+  await mockRoomSession(page);
+  await page.route(`${API_BASE}/matchmake`, (route) => route.fulfill({ json: { status: 'idle' } }));
+  await page.route(`${API_BASE}/rooms/public?*`, (route) =>
+    route.fulfill({ json: { data: [], nextCursor: null } }),
+  );
+  await page.route(`${API_BASE}/identity/recovery-code`, (route) =>
+    route.fulfill({ json: { hasCode: false, createdAt: null } }),
+  );
+  await page.route(`${API_BASE}/players/me/achievements`, (route) =>
+    route.fulfill({ json: { data: [] } }),
+  );
+}

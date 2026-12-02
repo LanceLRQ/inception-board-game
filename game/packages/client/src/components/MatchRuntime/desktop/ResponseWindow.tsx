@@ -1,3 +1,4 @@
+import { useCallback, useRef, useState } from 'react';
 import {
   Dialog,
   DialogHeader,
@@ -9,23 +10,54 @@ import { useTranslation } from 'react-i18next';
 import { LayerVaultInfo } from '../shared/LayerVaultInfo';
 import { Hourglass } from 'lucide-react';
 import { useUnlockResponse } from '../../UnlockResponse/useUnlockResponse';
-import type { MatchController } from '../controllerTypes';
+import {
+  computeUnlockResponseState,
+  type UnlockResponseBannerState,
+} from '../../UnlockResponse/logic';
+import type { MatchController, MatchMakeMove } from '../controllerTypes';
 
 interface ResponseWindowProps {
   readonly controller: MatchController;
 }
 
 export function ResponseWindow({ controller }: ResponseWindowProps) {
+  const { view, viewerSeat } = controller;
+  const state = computeUnlockResponseState(view, viewerSeat);
+  if (!view || !state.visible) return null;
+
+  // 解封出牌时已记入本回合出牌记录，其他人的放过不会改变这次出牌的序号。
+  const key = `${view.matchId}:${viewerSeat}:${view.turnNumber}:${view.playedCardsThisTurn.length}`;
+  return <UnlockResponseDialog key={key} controller={controller} state={state} />;
+}
+
+function UnlockResponseDialog({
+  controller,
+  state,
+}: ResponseWindowProps & { readonly state: UnlockResponseBannerState }) {
   const { t } = useTranslation();
-  const { state, remainingSec, fraction } = useUnlockResponse({
-    G: controller.view,
-    viewerPlayerID: controller.viewerSeat,
-    makeMove: controller.makeMove,
+  const { makeMove } = controller;
+  const locked = useRef(false);
+  const [submitted, setSubmitted] = useState(false);
+  const submit = useCallback(
+    async (...args: Parameters<MatchMakeMove>) => {
+      // 同一渲染内的连点和本地自动放过共用这把锁。
+      if (locked.current) return;
+      locked.current = true;
+      setSubmitted(true);
+      const outcome = await makeMove(...args);
+      if (!outcome.ok) {
+        locked.current = false;
+        setSubmitted(false);
+      }
+    },
+    [makeMove],
+  );
+  const { remainingSec, fraction } = useUnlockResponse({
+    timeoutMs: state.timeoutMs,
+    makeMove: submit,
     autoPass: controller.kind === 'local',
     deadlineAt: controller.turn.deadlineAt,
   });
-  if (!state.visible) return null;
-
   const name = state.unlockerID ? controller.nicknameOf(state.unlockerID) : '—';
   const sub = !state.canCancel
     ? t('response.noCard')
@@ -59,8 +91,8 @@ export function ResponseWindow({ controller }: ResponseWindowProps) {
       <DialogFooter>
         <button
           type="button"
-          disabled={!state.canCancel}
-          onClick={() => void controller.makeMove('respondCancelUnlock', [])}
+          disabled={submitted || !state.canCancel}
+          onClick={() => void submit('respondCancelUnlock', [])}
           data-testid="unlock-response-cancel"
           className="tabletop-primary"
         >
@@ -68,7 +100,8 @@ export function ResponseWindow({ controller }: ResponseWindowProps) {
         </button>
         <button
           type="button"
-          onClick={() => void controller.makeMove('passResponse', [])}
+          disabled={submitted}
+          onClick={() => void submit('passResponse', [])}
           data-testid="unlock-response-pass"
           className="tabletop-secondary"
         >

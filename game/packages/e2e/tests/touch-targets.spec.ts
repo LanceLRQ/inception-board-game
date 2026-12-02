@@ -6,7 +6,7 @@
 // 基础豁免：
 //   1. 夹在正文里的行内文字链接（WCAG 2.5.8 行内例外）；
 //   2. 「跳到主内容」链接（平时在屏幕外，只在键盘聚焦时出现）；
-//   3. 不可见 / aria-hidden / inert 的元素。
+//   3. 不可见（含折叠区域的非摘要内容）/ aria-hidden / inert 的元素。
 
 import type { Page } from '@playwright/test';
 import {
@@ -90,6 +90,34 @@ test('审计按标签的可点击面积测量复选框，并区分圆角和真�
   expect(bad.map(({ el }) => el)).not.toContain('圆形头像 <button>');
 });
 
+test('折叠时只审计直接摘要，展开后也审计内容', async ({ page }) => {
+  await page.setContent(`
+    <style>
+      #outer > summary, #inner button { box-sizing:border-box; width:32px; height:32px; padding:0 }
+      #inner > summary { width:80px; height:48px }
+      #outer.open-sized > summary, #outer.open-sized button { width:48px; height:48px }
+    </style>
+    <details id="outer">
+      <summary aria-label="外层摘要">规则</summary>
+      <details id="inner" open>
+        <summary>更多规则</summary>
+        <button aria-label="规则控件">规则</button>
+      </details>
+    </details>
+  `);
+  expect(await auditTouchTargets(page)).toEqual([
+    expect.objectContaining({ el: '外层摘要 <summary>', reason: 'small' }),
+  ]);
+  const details = page.locator('#outer');
+  await details.locator(':scope > summary').click();
+  expect(await auditTouchTargets(page)).toEqual([
+    expect.objectContaining({ el: '外层摘要 <summary>', reason: 'small' }),
+    expect.objectContaining({ el: '规则控件 <button>', reason: 'small' }),
+  ]);
+  await details.evaluate((el) => el.classList.add('open-sized'));
+  expect(await auditTouchTargets(page)).toEqual([]);
+});
+
 async function openPage(page: Page, url: string): Promise<void> {
   await page.goto(url);
   await waitForAppReady(page);
@@ -157,6 +185,12 @@ test.describe('触控目标 · 390×844', () => {
     test(`页面：${name}`, async ({ page }) => {
       await openPage(page, url);
       await expectTouchClean(page, name);
+      if (url === '/local') {
+        const rules = page.locator('details').filter({ hasText: /规则选项|Rule options/i });
+        await rules.locator('summary').click();
+        await expect(rules.getByRole('checkbox')).toHaveCount(2);
+        await expectTouchClean(page, '本地对局设置页（规则选项展开）');
+      }
     });
   }
 

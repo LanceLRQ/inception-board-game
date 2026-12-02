@@ -300,6 +300,14 @@ const workerApi: LocalMatchWorker = {
       scheduleNext();
       return { ok: true };
     }
+    // 并行解封响应窗口可能刚被同窗 Bot 抢先关闭（如梦主抵消），此时晚到的放弃响应无害，不再告警或弹窗。
+    if (
+      move === 'passResponse' &&
+      result.reason === 'not_active' &&
+      session.snapshot().G.pendingResponseWindow === null
+    ) {
+      return { ok: true };
+    }
     logWarn(`move rejected: human(${HUMAN_PLAYER_ID}) → ${move}`, {
       reason: result.detail,
       args,

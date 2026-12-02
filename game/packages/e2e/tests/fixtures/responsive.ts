@@ -36,6 +36,15 @@ export async function expectNoPageScroll(page: Page): Promise<void> {
   );
 }
 
+/** 允许纵向滚动的页面也不得有横向溢出。 */
+export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(scrollWidth, '页面横向无溢出').toBeLessThanOrEqual(clientWidth);
+}
+
 /**
  * 长按阈值（毫秒）：直接读客户端的交互配置，用例里不另写数字。
  * e2e 包的 rootDir 不含客户端源码，所以按文本取值而不是 import。
@@ -73,6 +82,7 @@ export interface SmallTarget {
  *   - 行内文字链接：夹在正文里的链接（父元素的文字比链接自己多），按 WCAG 2.5.8 的行内例外不要求尺寸；
  *   - 「跳到主内容」链接：平时在屏幕外，只在键盘聚焦时出现；
  *   - 不可见或已被 aria-hidden / inert 的元素；
+ *   - 折叠的 details 里只有直接摘要及其后代可见，其余内容可能仍有非零包围盒；
  *   - 已禁用且 pointer-events 为 none 的元素按自身包围盒量（点不到，但仍应够大，保持聚焦态一致）。
  */
 export async function auditTouchTargets(page: Page): Promise<SmallTarget[]> {
@@ -94,7 +104,14 @@ export async function auditTouchTargets(page: Page): Promise<SmallTarget[]> {
         .slice(0, 24) +
       ` <${el.tagName.toLowerCase()}>`;
     const out: SmallTarget[] = [];
-    for (const el of all) {
+    targets: for (const el of all) {
+      for (
+        let details = el.parentElement?.closest('details:not([open])');
+        details;
+        details = details.parentElement?.closest('details:not([open])')
+      ) {
+        if (!details.querySelector(':scope > summary')?.contains(el)) continue targets;
+      }
       const cs = getComputedStyle(el);
       if (cs.visibility === 'hidden' || cs.display === 'none') continue;
       if (el.closest('[aria-hidden=true], [inert]')) continue;
