@@ -133,6 +133,8 @@ export {
   isVirgoPerfectTriggered,
   isShootClassCard,
   APOLLO_WORSHIP_SKILL_ID,
+  APOLLO_CORONA_SKILL_ID,
+  hasEffectiveMasterSkill,
   MARTYR_SKILL_ID,
   SOUL_SCULPTOR_SKILL_ID,
   HALEY_SKILL_ID,

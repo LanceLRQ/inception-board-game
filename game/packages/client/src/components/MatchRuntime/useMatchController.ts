@@ -580,9 +580,8 @@ export function useMatchController(source: MatchSource): MatchController {
   const hasDrawSkill =
     entries.some((entry) => entry.kind !== 'skipDraw' && entry.enabled) ||
     (skillPanel !== null &&
-      getSkillEntries(skillPanel.context).some(
-        (entry) => entry.enabled && entry.skill.requiredPhase === 'draw',
-      ));
+      turnPhase === 'draw' &&
+      getSkillEntries(skillPanel.context).some((entry) => entry.enabled));
   const canAutoDraw =
     source.kind !== 'fixture' &&
     source.connection === 'connected' &&

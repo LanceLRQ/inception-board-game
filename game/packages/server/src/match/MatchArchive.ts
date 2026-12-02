@@ -433,7 +433,8 @@ export class PrismaMatchArchive implements MatchArchive {
           } else if (
             kind === 'unlock_resolved' &&
             data.success === false &&
-            request.move === 'respondCancelUnlock' &&
+            (request.move === 'respondCancelUnlock' ||
+              (request.move === 'respondSaturnDecree' && request.args[0] === null)) &&
             acting
           ) {
             acting.unlockCanceledCount++;

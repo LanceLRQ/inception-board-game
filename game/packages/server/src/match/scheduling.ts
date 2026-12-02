@@ -55,15 +55,15 @@ function deadlineMs(
   diceElapsedMs: number,
   responseElapsedMs: number,
 ): number {
+  if (state.G.pendingSaturnDecree) {
+    return responseWindowDuration(RESPONSE_WINDOW_TIMEOUT_MS, timing);
+  }
   const window = state.G.pendingResponseWindow;
   if (window)
     return Math.max(0, responseWindowDuration(window.timeoutMs, timing) - responseElapsedMs);
   if (state.G.pendingDiceRoll) {
     const limit = Math.min(DICE_ROLL_TIMEOUT_MS, timing.responseTimeoutCapMs ?? Infinity);
     return Math.max(0, limit - diceElapsedMs);
-  }
-  if (state.G.pendingSaturnDecree) {
-    return responseWindowDuration(RESPONSE_WINDOW_TIMEOUT_MS, timing);
   }
   if (hasBlockingPending(state.G)) return timing.pendingTimeoutMs;
   if (state.G.turnPhase === 'draw') return getDrawTimeoutMs(state.G);
@@ -84,9 +84,10 @@ export function planNext(
   responseElapsedMs = 0,
 ): NextSchedule {
   if (state.ctx.gameover !== undefined) return { kind: 'none' };
-  const responseRemaining = state.G.pendingResponseWindow
-    ? deadlineMs(state, timing, diceElapsedMs, responseElapsedMs)
-    : null;
+  const responseRemaining =
+    state.G.pendingResponseWindow && !state.G.pendingSaturnDecree
+      ? deadlineMs(state, timing, diceElapsedMs, responseElapsedMs)
+      : null;
   if (responseRemaining === 0) return { kind: 'deadline', delayMs: 0 };
   const action = nextAutoAction(state, {
     humanPlayerIDs: humanSeats,

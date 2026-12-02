@@ -4,12 +4,13 @@
 // 未公开的贿赂结果、他人未翻开的角色一律用不到。输出是按优先级排好的候选出牌；
 // 候选是否合法由调用方用运行器试跑判定，策略本身不假定规则一定允许。
 //
-// 只覆盖打行动牌的出牌 move；角色主动技能与梦主世界观技能不在这里。
+// 以行动牌为主，也为阿波罗评估日冕借用的主动技能。
 // 规则对照：docs/manual/04-action-cards.md
 
 import {
   HAND_LIMIT,
   MASTER_FREE_MOVE_KEY,
+  fortressColdnessChancesLeft,
   type MatchView,
   type PlayerView,
 } from '@icgame/game-engine';
@@ -421,6 +422,75 @@ function masterSidePlan(view: MatchView, me: PlayerView, hand: readonly string[]
   return out;
 }
 
+/** 日冕的目标与代价只从座位视图选择。对照 docs/manual/05-dream-thieves.md:13-16。 */
+function coronaPlays(view: MatchView, me: PlayerView, hand: readonly string[]): PlannedPlay[] {
+  if (me.characterId !== 'thief_apollo' || view.mazeState?.mazedPlayerID === me.id) return [];
+  const master = view.players[view.dreamMasterID];
+  const masterSide = me.faction === 'master';
+  const enemies = masterSide
+    ? visibleThieves(view, me)
+    : Object.values(view.players).filter(
+        (p) =>
+          p.id !== me.id && p.id !== view.dreamMasterID && p.faction === 'master' && inDream(p),
+      );
+  const firstEnemy = enemies.find((p) => p.id !== view.mazeState?.mazedPlayerID);
+  switch (master?.characterId) {
+    case 'dm_pluto_hell': {
+      // 盗梦者只在自己缺牌时用；背叛者优先保留手牌，避免给对手补牌。
+      const cost = cheapestCards(hand, 1)?.[0];
+      return !masterSide && hand.length === 1 && cost && view.deck.cardCount > 2
+        ? [{ move: 'usePlutoBurning', args: [cost], why: '业火给自己补牌' }]
+        : [];
+    }
+    case 'dm_mars_battlefield': {
+      const storm = Object.values(view.layers).find(
+        (l) => l.nightmareId === 'nightmare_despair_storm',
+      );
+      return masterSide && hand.includes(CARD.unlock) && storm
+        ? [{ move: 'useMarsKill', args: [storm.layer], why: '杀戮发动已知的绝望风暴' }]
+        : [];
+    }
+    case 'dm_secret_passage':
+      return firstEnemy && hand.includes(CARD.transit)
+        ? [
+            {
+              move: 'playSecretPassageTeleport',
+              args: [firstEnemy.id, CARD.transit],
+              why: '传送对立阵营玩家',
+            },
+          ]
+        : [];
+    case 'dm_uranus_firmament': {
+      const secret = secretLayer(view);
+      if (!masterSide && secret !== undefined && me.currentLayer !== secret) {
+        return [{ move: 'useUranusPower', args: [me.id, secret], why: '权力移动到已知秘密金库' }];
+      }
+      const layer = [1, 2, 3, 4].find(
+        (l) => l !== firstEnemy?.currentLayer && openLock(view, l) === 0,
+      );
+      return firstEnemy && openLock(view, firstEnemy.currentLayer) > 0 && layer !== undefined
+        ? [
+            {
+              move: 'useUranusPower',
+              args: [firstEnemy.id, layer],
+              why: '权力将对手移离未开的金库',
+            },
+          ]
+        : [];
+    }
+    case 'dm_venus_mirror':
+      return hand.length > 0 && view.playedCardsThisTurn.length === 0
+        ? [{ move: 'useVenusDouble', args: [[...hand]], why: '重影在出牌前取得同名牌' }]
+        : [];
+    case 'dm_fortress':
+      return firstEnemy && fortressColdnessChancesLeft(me.skillUsedThisTurn ?? {}) > 0
+        ? [{ move: 'useFortressColdness', args: [firstEnemy.id], why: '换层后发动冷酷' }]
+        : [];
+    default:
+      return [];
+  }
+}
+
 /**
  * 该 Bot 在出牌阶段此刻可以尝试的出牌，按优先级排序；没有可打的返回空数组。
  * 不判断每回合张数上限，也不判断规则是否允许（由调用方试跑）。
@@ -439,9 +509,12 @@ export function planActionPlays(view: MatchView, botID: string): PlannedPlay[] {
     }));
   }
   if (!inDream(me)) return [];
-  if (botID === view.dreamMasterID || me.faction === 'master')
-    return masterSidePlan(view, me, me.hand);
-  return thiefPlan(view, me, me.hand);
+  const activeSkills = coronaPlays(view, me, me.hand);
+  const cards =
+    botID === view.dreamMasterID || me.faction === 'master'
+      ? masterSidePlan(view, me, me.hand)
+      : thiefPlan(view, me, me.hand);
+  return [...activeSkills, ...cards];
 }
 
 /** 解封响应窗口的来源标识：打出解封的效果① */
@@ -482,7 +555,7 @@ function unlockResponsePlan(
 }
 
 /**
- * 土星·律令窗口里梦主的应答候选：手里有与被打出的牌同名的牌，就弃 1 张抵消，完全相同的 id 优先。
+ * 土星·律令窗口里被点名玩家的应答候选：手里有与被打出的牌同名的牌，就弃 1 张抵消，完全相同的 id 优先。
  * 没有同名牌时返回空数组，调用方回到「放过」。
  * 对照：docs/manual/06-dream-master.md 土星·领地 律令
  */
@@ -500,7 +573,7 @@ function decreePlan(view: MatchView, me: PlayerView, hand: readonly string[]): P
 }
 
 /**
- * 该座位此刻在回合外应答时可以尝试的动作，按优先级排序；没有就返回空数组（调用方保持放弃 / 放过）。
+ * 该座位此刻应答时可以尝试的动作，按优先级排序；没有就返回空数组（调用方保持放弃 / 放过）。
  * 只有点名的座位能作决定。
  */
 export function planResponses(view: MatchView, botID: string): PlannedPlay[] {

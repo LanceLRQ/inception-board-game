@@ -103,7 +103,7 @@ export interface ActiveSkillDescriptor {
   readonly descKey: string;
   readonly argKind: ActiveSkillArgKind;
   /** 要求的回合阶段（默认 'action'） */
-  readonly requiredPhase?: 'action' | 'discard' | 'draw';
+  readonly requiredPhase?: 'action' | 'discard' | 'draw' | 'ownTurn';
   /**
    * 别人的回合里也能发动（空间女王·造物：任意玩家的弃牌阶段）。
    * 非本人回合时，面板只列出声明了它的技能；阶段、次数与其他条件照常判断。
@@ -246,11 +246,15 @@ const reason = (key: string, params?: Record<string, string | number>): SkillRea
 function outwardThieves(
   ctx: ActiveSkillContext,
   pred: (p: SkillPlayerInfo, id: string) => boolean = () => true,
+  includeSelf = false,
 ): readonly string[] | null {
   const players = ctx.players;
   if (!players) return null;
   return Object.entries(players)
-    .filter(([id, p]) => id !== ctx.seat && id !== ctx.dreamMasterID && p.isAlive && pred(p, id))
+    .filter(
+      ([id, p]) =>
+        (includeSelf || id !== ctx.seat) && id !== ctx.dreamMasterID && p.isAlive && pred(p, id),
+    )
     .map(([id]) => id);
 }
 
@@ -858,10 +862,9 @@ export const URANUS_POWER: ActiveSkillDescriptor = {
   nameKey: 'skill.dm_uranus_firmament.skill_0.name',
   descKey: 'skill.dm_uranus_firmament.skill_0.desc',
   argKind: 'playerAndLayer',
-  extraCheck: (ctx) => isMasterSeat(ctx),
   // 每有 1 张未派发的贿赂牌可发动 1 次；一张都不剩时一次也不能发动
   usage: { key: 'dm_uranus_firmament.skill_0', limit: (ctx) => ctx.bribePoolItems?.length ?? 0 },
-  targets: (ctx) => outwardThieves(ctx),
+  targets: (ctx) => outwardThieves(ctx, undefined, true),
   // 必须移到不同层，不能送迷失层
   layerChoices: (ctx, targetId) => {
     const from = targetId === null ? undefined : ctx.players?.[targetId]?.currentLayer;
@@ -877,9 +880,8 @@ export const SECRET_PASSAGE_TELEPORT: ActiveSkillDescriptor = {
   nameKey: 'skill.dm_secret_passage.skill_0.name',
   descKey: 'skill.dm_secret_passage.skill_0.desc',
   argKind: 'playerAndCard',
-  extraCheck: (ctx) => isMasterSeat(ctx),
   usage: { key: 'dm_secret_passage.skill_0', limit: 2 },
-  targets: (ctx) => outwardThieves(ctx),
+  targets: (ctx) => outwardThieves(ctx, undefined, true),
   handPickable: (card) => card === TRANSIT_CARD,
   blocked: (ctx) => (ctx.hand.includes(TRANSIT_CARD) ? null : reason('noTransitInHand')),
 };
@@ -924,9 +926,9 @@ export const MARS_KILL: ActiveSkillDescriptor = {
   nameKey: 'skill.dm_mars_battlefield.skill_0.name',
   descKey: 'skill.dm_mars_battlefield.skill_0.desc',
   argKind: 'layerAndParams',
-  extraCheck: (ctx) => isMasterSeat(ctx),
-  // 梦主的视图里每层未发动的梦魇都看得见
-  layerChoices: (ctx) => layerKeys(ctx, (l) => l.nightmareId !== null),
+  // 每层开局放置一张梦魇。日冕使用公开的已处理标记推导可选层。
+  layerChoices: (ctx) =>
+    layerKeys(ctx, (l) => (isMasterSeat(ctx) ? l.nightmareId !== null : !l.nightmareTriggered)),
   blocked: (ctx) => {
     if (!ctx.hand.includes(UNLOCK_CARD)) return reason('noUnlockCard');
     return MARS_KILL.layerChoices!(ctx, null).length > 0 ? null : reason('noNightmare');
@@ -941,9 +943,14 @@ export const PLUTO_BURNING: ActiveSkillDescriptor = {
   nameKey: 'skill.dm_pluto_hell.skill_0.name',
   descKey: 'skill.dm_pluto_hell.skill_0.desc',
   argKind: 'handCard',
-  extraCheck: (ctx) => isMasterSeat(ctx) && ctx.hand.length > 0,
+  requiredPhase: 'ownTurn',
+  extraCheck: (ctx) => ctx.hand.length > 0,
   blocked: (ctx) => {
-    const lowHand = outwardThieves(ctx, (p, id) => id !== ctx.mazedPlayerID && p.handCount < 2);
+    const lowHand = outwardThieves(
+      ctx,
+      (p, id) => id !== ctx.mazedPlayerID && p.handCount < 2,
+      true,
+    );
     return lowHand !== null && lowHand.length === 0 ? reason('noPlutoTarget') : null;
   },
 };
@@ -957,8 +964,9 @@ export const VENUS_DOUBLE: ActiveSkillDescriptor = {
   nameKey: 'skill.dm_venus_mirror.skill_0.name',
   descKey: 'skill.dm_venus_mirror.skill_0.desc',
   argKind: 'multiCard',
-  extraCheck: (ctx) => isMasterSeat(ctx) && ctx.hand.length > 0,
+  extraCheck: (ctx) => ctx.hand.length > 0,
   usage: { key: 'dm_venus_mirror.skill_0', limit: 1 },
+  blocked: (ctx) => (ctx.playedCards?.length ? reason('venusBeforePlay') : null),
 };
 
 /** 金星·镜界复制的牌：本回合最后一张 SHOOT 类牌或 KICK（引擎只复制这一张） */
@@ -1008,8 +1016,9 @@ export const FORTRESS_COLDNESS: ActiveSkillDescriptor = {
   nameKey: 'skill.dm_fortress.skill_0.name',
   descKey: 'skill.dm_fortress.skill_0.desc',
   argKind: 'targetPlayer',
-  extraCheck: (ctx) => isMasterSeat(ctx) && fortressColdnessRemaining(ctx.skillUsedThisTurn) > 0,
+  extraCheck: (ctx) => fortressColdnessRemaining(ctx.skillUsedThisTurn) > 0,
   remaining: (ctx) => fortressColdnessRemaining(ctx.skillUsedThisTurn),
+  targets: (ctx) => outwardThieves(ctx),
 };
 
 const ALL_DESCRIPTORS: readonly ActiveSkillDescriptor[] = [
@@ -1115,10 +1124,18 @@ export function getSkillEntries(ctx: ActiveSkillContext): SkillEntry[] {
   for (const d of ALL_DESCRIPTORS) {
     // 别人的回合里只有声明了 offTurn 的技能（空间女王·造物）可以发动
     if (!ctx.isHumanTurn && !d.offTurn) continue;
-    // '__any__' 作为通配匹配任意 characterId（配合 extraCheck 做阵营过滤）
-    if (d.characterId !== '__any__' && d.characterId !== ctx.characterId) continue;
+    // docs/manual/05-dream-thieves.md:13-16：日冕匹配当前梦主的 skill_0。
+    const corona =
+      ctx.isHumanTurn &&
+      ctx.characterId === 'thief_apollo' &&
+      ctx.masterCharacterId === d.characterId &&
+      d.id === `${d.characterId}.skill_0`;
+    if (!corona && d.characterId !== '__any__' && d.characterId !== ctx.characterId) continue;
+    if (d.characterId.startsWith('dm_') && !corona && !isMasterSeat(ctx)) continue;
     const required = d.requiredPhase ?? 'action';
-    if (ctx.turnPhase !== required) continue;
+    if (required === 'ownTurn') {
+      if (!['draw', 'action', 'discard'].includes(ctx.turnPhase)) continue;
+    } else if (ctx.turnPhase !== required) continue;
     if (d.extraCheck && !d.extraCheck(ctx)) continue;
 
     const usage = skillUsage(d, ctx);

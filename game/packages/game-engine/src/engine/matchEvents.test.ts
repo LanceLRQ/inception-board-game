@@ -523,6 +523,26 @@ describe('事件 · 解封', () => {
     expect(ev?.data).toMatchObject({ success: false, player: 'p1', layer: 2 });
   });
 
+  it('unlock_resolved：阿波罗放过律令后，抵消仍归到实际打出解封的玩家', () => {
+    const G = scene(
+      'action',
+      {},
+      {
+        p1: { characterId: 'thief_apollo', hand: [UNLOCK, UNLOCK] },
+        p2: { hand: [UNLOCK] },
+        pM: { characterId: 'dm_saturn_territory' },
+      },
+    );
+    const play = step(load(G), 'p1', 'playUnlock', [UNLOCK]);
+    const open = step(play.state, 'pM', 'respondSaturnDecree', [null]);
+    const counter = step(open.state, 'p2', 'respondCancelUnlock');
+    const passed = step(counter.state, 'p1', 'respondSaturnDecree', [null]);
+    expect(one(passed.events, 'unlock_resolved')).toMatchObject({
+      actor: 'p2',
+      data: { success: false, player: 'p1' },
+    });
+  });
+
   it('vault_opened：心锁归零打开金币金库，此时不派贿赂牌，等待梦主三选一', () => {
     const base = scene('action');
     const G: SetupState = withBribes(

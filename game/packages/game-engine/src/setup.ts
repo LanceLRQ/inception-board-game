@@ -144,7 +144,13 @@ export interface SetupState {
   pendingNightmareUnlock?: { playerID: string; layer: number; nightmareId: CardID } | null;
   pendingNightmareParams?: { layer: number; nightmareId: CardID; activatorID: string } | null;
   // docs/manual/06-dream-master.md 棋局。fromUnlock 只用于续接解封成功后的技能。
-  pendingChessTranspose?: { layer: number; openerID: string; fromUnlock: boolean } | null;
+  pendingChessTranspose?: {
+    layer: number;
+    openerID: string;
+    fromUnlock: boolean;
+    /** 日冕发动时点名阿波罗，缺省仍由梦主应答。 */
+    chooserID?: string;
+  } | null;
   // 移形换影（EX）：当回合开始时快照；回合末强制还原
   // 对照：docs/manual/04-action-cards.md 移形换影
   shiftSnapshot: Record<string, CardID> | null;

@@ -26,6 +26,7 @@ import {
   markSkillUsed,
   settleVirgoPerfect,
   shouldJupiterThunderKill,
+  hasEffectiveMasterSkill,
 } from '../engine/skills.js';
 import {
   type PlayerSetup,
@@ -270,7 +271,8 @@ export function rollShootOutcome(
   roll = applyM4CarbineModifier(shooterID === G.dreamMasterID, roll);
   const settledRoll = applyFortressWorldRoll(G, targetPlayerID, roll);
   const result =
-    skillEnabled && shouldJupiterThunderKill(shooter.characterId, shooter.currentLayer, settledRoll)
+    hasEffectiveMasterSkill(G, shooterID, 'dm_jupiter_peak') &&
+    shouldJupiterThunderKill('dm_jupiter_peak', shooter.currentLayer, settledRoll)
       ? 'kill'
       : resolveShootCustom(settledRoll, faces.deathFaces, faces.moveFaces);
   return { state: { ...G, lastShootRoll: rawD6 }, result, settledRoll };

@@ -1365,3 +1365,66 @@ describe('技能上下文只含按座位裁剪的视图里有的信息', () => {
     expect(ctx.masterCharacterId).toBe('dm_saturn_territory');
   });
 });
+
+describe('日冕在技能面板与真实引擎的联动', () => {
+  it.each([
+    [PLUTO_BURNING, ['action_kick']],
+    [SECRET_PASSAGE_TELEPORT, ['action_dream_transit']],
+    [URANUS_POWER, ['action_kick']],
+    [VENUS_DOUBLE, ['action_kick']],
+  ] as const)('复用 $id 的描述符和 move', (skill, hand) => {
+    const s = asThief('thief_apollo', cards(...hand));
+    const state = setCharacter(s.state, s.master, skill.characterId);
+    const ctx = contextOf(state, s.me);
+    expect(entryOf(state, s.me, skill)?.enabled).toBe(true);
+    expect(entryOf(state, s.master, skill)).toBeUndefined();
+    expect(getSkillEntries(ctx).map((e) => e.skill.move)).not.toContain('masterDiscardNightmare');
+    const target = targetIdsFor(skill, ctx, [], []).find((id) => id !== s.me);
+    const args =
+      skill === SECRET_PASSAGE_TELEPORT
+        ? [target, hand[0]]
+        : skill === URANUS_POWER
+          ? [target, layerChoicesFor(skill, ctx, target)[0]]
+          : skill === VENUS_DOUBLE
+            ? [[hand[0]]]
+            : [hand[0]];
+    expect(apply(state, s.me, skill.move, args)).not.toBeNull();
+  });
+
+  it('杀戮选取盖着的梦魇，只提交层号，梦主收到附加参数弹窗', () => {
+    const s = asThief('thief_apollo', cards('action_unlock'));
+    let state = setCharacter(s.state, s.master, 'dm_mars_battlefield');
+    state = setLayer(state, 2, { nightmareId: 'nightmare_echo', nightmareRevealed: false });
+    state = setLayer(state, 3, { nightmareId: null, nightmareTriggered: true });
+    const ctx = contextOf(state, s.me);
+    expect(ctx.layers?.[2]?.nightmareId).toBeNull();
+    expect(layerChoicesFor(MARS_KILL, ctx)).toContain(2);
+    expect(layerChoicesFor(MARS_KILL, ctx)).not.toContain(3);
+    expect(nightmareKindAt(ctx, 2)).toBe('none');
+    const args = buildStepArgs(MARS_KILL, ctx, { ...EMPTY_PICKS, layer: 2 })!;
+    expect(args).toEqual([2]);
+    const pending = apply(state, s.me, MARS_KILL.move, args)!;
+    expect(pending.G.pendingNightmareParams?.activatorID).toBe(s.me);
+    expect(awaitedResponse(viewOf(pending, s.master), s.master)).toMatchObject({
+      mine: true,
+      kind: 'nightmare-params',
+    });
+  });
+
+  it('律令应答交给阿波罗，解封的其余响应者不能跳过律令', () => {
+    const s = asThief('thief_apollo', cards('action_unlock', 'action_unlock'));
+    const state = setHand(
+      setCharacter(s.state, s.master, 'dm_saturn_territory'),
+      s.others[0]!,
+      cards('action_unlock'),
+    );
+    const offered = apply(state, s.me, 'playUnlock', ['action_unlock'])!;
+    const open = apply(offered, s.master, 'respondSaturnDecree', [null])!;
+    const pending = apply(open, s.others[0]!, 'respondCancelUnlock', [])!;
+    const prompt = awaitedResponse(viewOf(pending, s.me), s.me);
+    expect(prompt).toMatchObject({ mine: true, kind: 'saturn', matches: [0] });
+    expect(awaitedResponse(viewOf(pending, s.master), s.master)).toEqual({ mine: false });
+    const next = apply(pending, s.me, 'respondSaturnDecree', ['action_unlock'])!;
+    expect(next.G.pendingResponseWindow?.responded).toContain(s.others[0]);
+  });
+});

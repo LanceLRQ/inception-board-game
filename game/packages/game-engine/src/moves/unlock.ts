@@ -11,6 +11,7 @@ import { INVALID_MOVE } from '../engine/invalidMove.js';
 import { isCardForPlayMove } from '../engine/playCardKinds.js';
 import {
   REVIVED_SELF_THIS_TURN_KEY,
+  applyMercuryReverse,
   canMakeSuccessfulUnlock,
   isDreamMaster,
 } from '../engine/skills.js';
@@ -109,8 +110,9 @@ export const unlockMoves = {
       if (!responder || !responder.isAlive) return INVALID_MOVE;
       const unlockCard = 'action_unlock' as CardID;
       if (!responder.hand.includes(unlockCard)) return INVALID_MOVE;
-      // 弃响应者 1 张【解封】
       let s = discardCard(G, rid, unlockCard);
+      // docs/manual/05-dream-thieves.md:16：阿波罗先取得同层受贿者的响应牌，再结算抵消。
+      s = applyMercuryReverse(s, rid, unlockCard, G.pendingUnlock.playerID) ?? s;
       // 关闭响应窗口（栈式回退到 parentWindow / null）
       const close = respondToWindow(s, rid, 'action_unlock_effect_2');
       s = close.state;

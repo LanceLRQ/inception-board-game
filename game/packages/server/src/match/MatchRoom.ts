@@ -199,7 +199,11 @@ export class MatchRoom {
       }
 
       // 到达房间时已超时的请求不能插入随后逐步落盘的放弃之间。
-      if (this.responseWindow && receivedAt >= this.responseWindow.at) {
+      if (
+        this.responseWindow &&
+        !this.state.G.pendingSaturnDecree &&
+        receivedAt >= this.responseWindow.at
+      ) {
         return { ok: false, code: 'not_active' };
       }
       const request: MoveRequest = { playerID: seat, move: input.move, args: input.args };
@@ -232,7 +236,9 @@ export class MatchRoom {
   }
 
   deadlineAt(): number | null {
-    return this.responseWindow?.at ?? this.deadline;
+    return this.state.G.pendingSaturnDecree
+      ? this.deadline
+      : (this.responseWindow?.at ?? this.deadline);
   }
 
   /** 当前时刻（毫秒），与截止时间同一个时钟；计算「距截止还剩多久」时用 */

@@ -15,8 +15,8 @@ import {
   applyUranusPower,
   applyVenusDouble,
   applyVenusMirrorWorld,
-  canMarsKill,
   fortressColdnessChancesLeft,
+  hasEffectiveMasterSkill,
   isOutwardThief,
   markSkillUsed,
   venusMirrorCopiesShoot,
@@ -71,8 +71,11 @@ export const masterSkillMoves = {
   // docs/manual/06-dream-master.md 棋局：不指定层即跳过，指定时必须是两个未打开金库。
   respondChessTranspose: {
     move: ({ G, ctx }: MoveCtx, layerA?: number, layerB?: number) => {
-      if (!G.pendingChessTranspose || G.dreamMasterID !== ctx.currentPlayer) return INVALID_MOVE;
+      const pending = G.pendingChessTranspose;
+      if (!pending || (pending.chooserID ?? G.dreamMasterID) !== ctx.currentPlayer)
+        return INVALID_MOVE;
       if (layerA == null && layerB == null) return openVaultAfterTranspose(G);
+      if (layerA !== pending.layer && layerB !== pending.layer) return INVALID_MOVE;
       const a = G.vaults.findIndex((v) => v.layer === layerA);
       const b = G.vaults.findIndex((v) => v.layer === layerB);
       const next = applyChessTranspose(G, ctx.currentPlayer, a, b);
@@ -90,11 +93,11 @@ export const masterSkillMoves = {
   useFortressColdness: {
     move: ({ G, ctx }: MoveCtx, targetID: string) => {
       if (!guardTurnPhase(G, ctx, 'action')) return INVALID_MOVE;
-      if (ctx.currentPlayer !== G.dreamMasterID) return INVALID_MOVE;
       const self = G.players[ctx.currentPlayer];
-      if (!self || !self.isAlive || self.characterId !== 'dm_fortress') return INVALID_MOVE;
+      if (!self?.isAlive || !hasEffectiveMasterSkill(G, self.id, 'dm_fortress'))
+        return INVALID_MOVE;
       if (fortressColdnessChancesLeft(self.skillUsedThisTurn) <= 0) return INVALID_MOVE;
-      if (!isOutwardThief(G, targetID)) return INVALID_MOVE;
+      if (self.id === targetID || !isOutwardThief(G, targetID)) return INVALID_MOVE;
 
       const profile = getShootProfile('action_shoot');
       if (!profile) return INVALID_MOVE;
@@ -114,7 +117,6 @@ export const masterSkillMoves = {
   useVenusDouble: {
     move: ({ G, ctx, random }: MoveCtx, revealedHandIds: CardID[]) => {
       if (!guardTurnPhase(G, ctx, 'action')) return INVALID_MOVE;
-      if (ctx.currentPlayer !== G.dreamMasterID) return INVALID_MOVE;
       if (!Array.isArray(revealedHandIds)) return INVALID_MOVE;
       const result = applyVenusDouble(
         G,
@@ -133,7 +135,6 @@ export const masterSkillMoves = {
   useUranusPower: {
     move: ({ G, ctx }: MoveCtx, targetPlayerID: string, targetLayer: number) => {
       if (!guardTurnPhase(G, ctx, 'action')) return INVALID_MOVE;
-      if (ctx.currentPlayer !== G.dreamMasterID) return INVALID_MOVE;
       const result = applyUranusPower(G, ctx.currentPlayer, targetPlayerID, targetLayer as Layer);
       if (result === null) return INVALID_MOVE;
       return incrementMoveCounter(result);
@@ -142,11 +143,15 @@ export const masterSkillMoves = {
   },
 
   // 冥王星·业火：弃 1 → 所有手牌<2 的盗梦者抽 2
-  // 对照：docs/manual/06-dream-master.md 冥王星·地狱
+  // 对照：docs/manual/06-dream-master.md:20-30，自己回合的抽牌、出牌、弃牌阶段均可发动。
   usePlutoBurning: {
     move: ({ G, ctx }: MoveCtx, discardCardId: CardID) => {
-      if (!guardTurnPhase(G, ctx, 'action')) return INVALID_MOVE;
-      if (ctx.currentPlayer !== G.dreamMasterID) return INVALID_MOVE;
+      if (
+        ctx.currentPlayer !== G.currentPlayerID ||
+        G.turnPhase === 'turnStart' ||
+        G.turnPhase === 'turnEnd'
+      )
+        return INVALID_MOVE;
       const result = applyPlutoBurning(G, ctx.currentPlayer, discardCardId);
       if (result === null) return INVALID_MOVE;
       return incrementMoveCounter(result);
@@ -159,13 +164,25 @@ export const masterSkillMoves = {
   useMarsKill: {
     move: ({ G, ctx, random }: MoveCtx, layer: number, params?: Record<string, unknown>) => {
       if (!guardTurnPhase(G, ctx, 'action')) return INVALID_MOVE;
-      if (ctx.currentPlayer !== G.dreamMasterID) return INVALID_MOVE;
-      if (!canMarsKill(G, ctx.currentPlayer)) return INVALID_MOVE;
       const ls = G.layers[layer];
       if (!ls || !ls.nightmareId) return INVALID_MOVE;
       // 弃 1 解封
       const afterDiscard = applyMarsKillDiscardUnlock(G, ctx.currentPlayer);
       if (afterDiscard === null) return INVALID_MOVE;
+      // docs/manual/07-nightmare-cards.md:16-20,30-34：定锁和派贿赂仍由梦主决定。
+      if (
+        ctx.currentPlayer !== G.dreamMasterID &&
+        (ls.nightmareId === 'nightmare_echo' || ls.nightmareId === 'nightmare_plague')
+      ) {
+        return incrementMoveCounter({
+          ...afterDiscard,
+          pendingNightmareParams: {
+            layer,
+            nightmareId: ls.nightmareId,
+            activatorID: ctx.currentPlayer,
+          },
+        });
+      }
       // 发动梦魇效果；该层梦魇离开棋盘并计入已发动
       const next = activateNightmareOnLayer(afterDiscard, layer, random, params);
       if (next === INVALID_MOVE) return INVALID_MOVE;
@@ -213,7 +230,6 @@ export const masterSkillMoves = {
   playSecretPassageTeleport: {
     move: ({ G, ctx }: MoveCtx, targetPlayerID: string, transitCardId: CardID) => {
       if (!guardTurnPhase(G, ctx, 'action')) return INVALID_MOVE;
-      if (ctx.currentPlayer !== G.dreamMasterID) return INVALID_MOVE;
       const result = applySecretPassageTeleport(
         G,
         ctx.currentPlayer,

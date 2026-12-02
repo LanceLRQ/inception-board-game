@@ -123,9 +123,12 @@ export function settleVaultOpened(
   after: SetupState,
   unlockerID: string | null = null,
 ): SetupState {
-  // docs/manual/06-dream-master.md 棋局：只发布心锁归零，原金库保持盖住直到梦主答复。
+  // docs/manual/06-dream-master.md:106-116：每次开库只问一位拥有易位的玩家，回合主人优先。
   const opened = after.vaults.find((v, i) => v.isOpened && !before.vaults[i]?.isOpened);
-  if (opened?.openedBy && canChessTranspose(before)) {
+  const chooserID = canChessTranspose(before, before.currentPlayerID)
+    ? before.currentPlayerID
+    : before.dreamMasterID;
+  if (opened?.openedBy && canChessTranspose(before, chooserID)) {
     return {
       ...after,
       vaults: before.vaults,
@@ -133,6 +136,7 @@ export function settleVaultOpened(
         layer: opened.layer,
         openerID: opened.openedBy,
         fromUnlock: unlockerID !== null,
+        ...(chooserID !== before.dreamMasterID ? { chooserID } : {}),
       },
     };
   }

@@ -87,7 +87,10 @@ export function isStepSkill(skill: Pick<ActiveSkillDescriptor, 'argKind'>): bool
 
 /** 选好的层上那张梦魇要不要附加参数；看不到梦魇是什么（盗梦者视图）按不需要处理 */
 export function nightmareKindAt(ctx: ActiveSkillContext, layer: number | null): NightmareParamKind {
-  return layer === null ? 'none' : nightmareParamKind(ctx.layers?.[layer]?.nightmareId);
+  // 阿波罗发动火星·杀戮时，参数仍由梦主在独立的应答窗口选择。
+  return layer === null || ctx.characterId === 'thief_apollo'
+    ? 'none'
+    : nightmareParamKind(ctx.layers?.[layer]?.nightmareId);
 }
 
 /**

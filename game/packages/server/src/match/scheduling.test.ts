@@ -90,6 +90,32 @@ describe('planNext', () => {
     );
   });
 
+  it('日冕律令有独立时限，原解封的时限归零时也先等律令', () => {
+    const { state, actor, master } = unlockWindowForMaster();
+    const pending = {
+      ...state,
+      G: {
+        ...state.G,
+        pendingSaturnDecree: {
+          masterID: actor,
+          userID: master,
+          cardId: 'action_unlock' as const,
+          move: 'respondCancelUnlock',
+          args: [],
+        },
+      },
+    };
+    expect(planNext(pending, allSeats(5), timing, [], 0, 30_100)).toEqual({
+      kind: 'deadline',
+      delayMs: 30_000,
+    });
+    expect(timeoutAction(pending)).toMatchObject({
+      playerID: actor,
+      move: 'respondSaturnDecree',
+      args: [null],
+    });
+  });
+
   it('响应窗口的时长受上限约束，上限更大时仍用窗口自己的', () => {
     const s = afterSetup();
     const withWindow = {

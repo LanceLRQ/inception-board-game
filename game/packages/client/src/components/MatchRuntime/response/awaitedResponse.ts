@@ -414,7 +414,7 @@ export function awaitedResponse(view: MatchView, seat: string | null): AwaitedRe
     };
   }
 
-  // 土星·律令：梦主是谁本来就公开，被问的就是梦主
+  // 土星·律令：视图点名梦主或以日冕发动的阿波罗。
   const saturn = view.pendingSaturnDecree;
   if (saturn) {
     if (seat === null || saturn.masterID !== seat) return other;

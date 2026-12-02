@@ -396,6 +396,7 @@ export function pendingTurnDecision(view: MatchView | undefined): boolean {
     view?.pendingNightmareParams ||
     view?.pendingKillHandover ||
     view?.pendingShootSkillChoice ||
+    view?.pendingSaturnDecree ||
     view?.pendingChessTranspose
   );
 }

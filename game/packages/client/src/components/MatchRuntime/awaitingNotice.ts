@@ -41,7 +41,10 @@ function awaitedSeat(view: MatchView, mySeat: string | null): Awaited | undefine
   if (view.pendingShootSkillChoice) return { seat: view.pendingShootSkillChoice.shooterID };
   if (view.pendingNightmareUnlock) return { seat: view.pendingNightmareUnlock.playerID };
   if (view.pendingNightmareParams) return { seat: view.dreamMasterID, master: true };
-  if (view.pendingChessTranspose) return { seat: view.dreamMasterID, master: true, hasOwnUi: true };
+  if (view.pendingChessTranspose) {
+    const seat = view.pendingChessTranspose.chooserID ?? view.dreamMasterID;
+    return { seat, hasOwnUi: true, ...(seat === view.dreamMasterID ? { master: true } : {}) };
+  }
   if (view.pendingGravity)
     return { seat: gravityCurrentPicker(view.pendingGravity), hasOwnUi: true };
   if (view.pendingShootResponse) return { seat: view.pendingShootResponse.targetPlayerID };
@@ -63,8 +66,10 @@ function awaitedSeat(view: MatchView, mySeat: string | null): Awaited | undefine
   // 雅典娜是谁只有她本人看得到（视图里为 null）
   if (view.pendingAthenaWit) return { seat: view.pendingAthenaWit.athenaID };
   if (view.pendingDarwinReturn) return { seat: view.pendingDarwinReturn.playerID };
-  // 土星·律令：被问的是梦主，梦主是谁本来就公开
-  if (view.pendingSaturnDecree) return { seat: view.pendingSaturnDecree.masterID, master: true };
+  if (view.pendingSaturnDecree) {
+    const seat = view.pendingSaturnDecree.masterID;
+    return { seat, ...(seat === view.dreamMasterID ? { master: true } : {}) };
+  }
   // 金币金库三选一、梦境窥视是否派贿赂：都等梦主，梦主各有自己的弹窗
   if (view.pendingVaultDecision) return { seat: view.dreamMasterID, hasOwnUi: true };
   if (view.pendingPeekDecision) return { seat: view.dreamMasterID, hasOwnUi: true };

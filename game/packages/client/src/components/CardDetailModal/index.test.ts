@@ -37,9 +37,9 @@ describe('shouldShowFlipButton', () => {
   });
 });
 
-it('只在有未实装技能的牌面顶部提示玩家', () => {
+it('技能覆盖完整时，阿波罗与梦主的牌面均不显示未实装提示', () => {
   const card = (cardId: string) =>
     renderToStaticMarkup(createElement(CardDetailModal, { cardId, onClose: vi.fn() }));
-  expect(card('thief_apollo')).toContain('当前线上版本暂未实装「日冕」');
+  expect(card('thief_apollo')).not.toContain('暂未实装');
   expect(card('dm_midsummer')).not.toContain('暂未实装');
 });

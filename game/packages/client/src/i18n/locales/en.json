@@ -687,6 +687,7 @@
       "needSameNamePair": "Needs 2 same-name cards played this turn for each use",
       "noFreshInDiscard": "No card in the discard pile that was unused this turn",
       "noKillThisTurn": "You have not killed anyone this turn",
+      "venusBeforePlay": "Double can only be used before playing your first card this turn",
       "nothingToMirror": "No SHOOT-type card or KICK has been played this turn, so there is nothing to copy",
       "needTwoInHand": "Needs at least 2 cards in hand",
       "gaiaBottomLayer": "You are in layer 1: the others cannot be sent into limbo",

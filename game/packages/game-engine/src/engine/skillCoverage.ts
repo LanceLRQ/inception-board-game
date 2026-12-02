@@ -7,9 +7,7 @@
 // 注意：有入口不等于已经接进对局流程；这里只对账「有没有以标识登记的入口」。
 
 /** 引擎里没有可用的实现：没有任何代码，或只有没人调用的纯函数 */
-export const SKILLS_NOT_IMPLEMENTED: Readonly<Record<string, string>> = {
-  'thief_apollo.skill_1': '日冕：引擎里没有任何实现，只有崇拜（skill_0）',
-};
+export const SKILLS_NOT_IMPLEMENTED: Readonly<Record<string, string>> = {};
 
 /** 效果已在引擎里生效，但以梦主 / 角色 id 内联判断，没有以配置标识登记的入口 */
 export const SKILLS_IMPLEMENTED_WITHOUT_ID: Readonly<Record<string, string>> = {

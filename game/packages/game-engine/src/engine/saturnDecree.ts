@@ -9,7 +9,7 @@
 //     窗口的有无不能泄露梦主的手牌。没有同名牌时梦主只能放过。
 //   - 只覆盖出牌 move 表（playCardKinds.ts 的 PLAY_MOVE_CARD_IDS）里、由回合主人在自己的出牌阶段发起的出牌；
 //     梦主自己的牌不问；技能「视为」使用的牌（哈雷·冲击、要塞·冷酷、皇城世界观等）没有实体牌，不问；
-//     回合外打出的牌（例如别人解封时用来抵消的另一张解封）不问。
+//     日冕例外：阿波罗在自己回合可以用律令应答其他人打出的解封抵消（docs/manual/05-dream-thieves.md:13-16）。
 //   - 不限次数。被抵消的牌作废（进弃牌堆、效果不结算），但算本回合打出过；每回合次数类的限制（如解封）只在效果真正结算时才消耗。
 //
 // 做法同雅典娜·急智（机制见 deferredPlay.ts）：出牌 move 到达时先试跑确认合法，再把 move 名与实参记进 pendingSaturnDecree 挂起；
@@ -17,7 +17,6 @@
 // 与雅典娜·急智的先后：律令窗口在前，被抵消的牌不再问雅典娜；本层套在雅典娜那一层之外，所以放过之后重放时才会轮到雅典娜。
 // 与【解封】响应窗口的先后：律令窗口在前，放过之后才进入原来的解封响应窗口。
 
-import { isMazeSkillDisabled } from './maze.js';
 import type { CardID } from '@icgame/shared';
 import type { SetupState } from '../setup.js';
 import {
@@ -28,7 +27,7 @@ import {
 } from './deferredPlay.js';
 import { INVALID_MOVE } from './invalidMove.js';
 import { PLAY_MOVE_CARD_IDS, playedCardOf } from './playCardKinds.js';
-import { applySaturnDecree } from './skills.js';
+import { applySaturnDecree, hasEffectiveMasterSkill } from './skills.js';
 
 /** 土星·领地的梦主角色 id */
 const SATURN_MASTER_CHARACTER = 'dm_saturn_territory';
@@ -48,9 +47,20 @@ export function findSaturnDecreeMaster(
   args: readonly unknown[],
 ): { masterID: string; cardId: CardID } | null {
   if (G.phase !== 'playing') return null;
-  if (isMazeSkillDisabled(G, G.dreamMasterID)) return null;
+  if (move === 'respondCancelUnlock') {
+    const owner = G.currentPlayerID;
+    if (
+      owner === G.dreamMasterID ||
+      owner === userID ||
+      G.pendingUnlock?.playerID !== owner ||
+      !hasEffectiveMasterSkill(G, owner, SATURN_MASTER_CHARACTER)
+    )
+      return null;
+    return { masterID: owner, cardId: 'action_unlock' };
+  }
   const master = G.players[G.dreamMasterID];
-  if (!master || !master.isAlive || master.characterId !== SATURN_MASTER_CHARACTER) return null;
+  if (!master?.isAlive || !hasEffectiveMasterSkill(G, master.id, SATURN_MASTER_CHARACTER))
+    return null;
   if (userID === G.dreamMasterID || userID !== G.currentPlayerID) return null;
   const cardId = playedCardOf(move, args);
   if (cardId === undefined) return null;
@@ -70,20 +80,24 @@ type SaturnDecreeRespond = (
 export function withSaturnDecree<M extends Record<string, DeferrableMove>>(
   moves: M,
 ): M & { respondSaturnDecree: { move: SaturnDecreeRespond; client: false } } {
-  const out = suspendPlays(moves, new Set(SATURN_DECREE_TRIGGER_MOVES), {
-    detect: (context, move, args) =>
-      findSaturnDecreeMaster(context.G, context.ctx.currentPlayer, move, args),
-    suspend: (found, play, G) => ({
-      ...G,
-      pendingSaturnDecree: {
-        masterID: found.masterID,
-        userID: play.userID,
-        cardId: found.cardId,
-        move: play.move,
-        args: play.args,
-      },
-    }),
-  });
+  const out = suspendPlays(
+    moves,
+    new Set([...SATURN_DECREE_TRIGGER_MOVES, 'respondCancelUnlock']),
+    {
+      detect: (context, move, args) =>
+        findSaturnDecreeMaster(context.G, context.ctx.currentPlayer, move, args),
+      suspend: (found, play, G) => ({
+        ...G,
+        pendingSaturnDecree: {
+          masterID: found.masterID,
+          userID: play.userID,
+          cardId: found.cardId,
+          move: play.move,
+          args: play.args,
+        },
+      }),
+    },
+  );
 
   // 梦主的应答：弃 1 张同名手牌抵消（传那张牌的 id），或放过（null）。
   // 形参写成解构形式，测试工具按这个写法读取 cardId 这个形参名
@@ -99,12 +113,24 @@ export function withSaturnDecree<M extends Record<string, DeferrableMove>>(
       // 放过：以出牌者的名义重放；重放走里层 move，不会再次问梦主
       return replayDeferredPlay(moves, cleared, ctx, pending, { random, events });
     }
+    const isResponse = pending.move === 'respondCancelUnlock';
     const countered = applySaturnDecree(cleared, pending.masterID, cardId, {
       userID: pending.userID,
       cardId: pending.cardId,
+      isResponse,
     });
     if (countered === null) return INVALID_MOVE;
-    return { ...countered, moveCounter: countered.moveCounter + 1 };
+    const next = { ...countered, moveCounter: countered.moveCounter + 1 };
+    // 抵消者已经用掉这次响应，原解封继续等待其余人；最后一人则直接结算。
+    return isResponse
+      ? replayDeferredPlay(
+          moves,
+          next,
+          ctx,
+          { ...pending, move: 'passResponse', args: [] },
+          { random, events },
+        )
+      : next;
   };
   return { ...out, respondSaturnDecree: { move: respond, client: false } } as unknown as M & {
     respondSaturnDecree: { move: SaturnDecreeRespond; client: false };

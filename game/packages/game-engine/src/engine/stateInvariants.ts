@@ -411,6 +411,7 @@ function checkPending(c: Collector, G: Rec): void {
   c.optional('pendingChessTranspose', G.pendingChessTranspose, (o) => {
     c.layer('pendingChessTranspose.layer', o.layer);
     c.player('pendingChessTranspose.openerID', o.openerID);
+    if (o.chooserID !== undefined) c.player('pendingChessTranspose.chooserID', o.chooserID);
     c.bool('pendingChessTranspose.fromUnlock', o.fromUnlock);
   });
   c.optional('pendingKillHandover', G.pendingKillHandover, (o) => {

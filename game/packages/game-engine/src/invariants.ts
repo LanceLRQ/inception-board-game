@@ -20,6 +20,7 @@
 
 import { LAYER_COUNT } from './config.js';
 import { getHandLimit } from './engine/limits.js';
+import { hasEffectiveMasterSkill } from './engine/skills/masterSkillAccess.js';
 import type { SetupState } from './setup.js';
 
 export interface InvariantViolation {
@@ -286,22 +287,43 @@ export function checkInvariants(state: SetupState): InvariantViolation[] {
   }
 
   // ---------- 17. 土星·律令的应答等待 ----------
-  // 出牌者是回合主人、在出牌阶段、不是梦主；等的是存活的土星梦主；被打出的牌还在出牌者手里（尚未离手）
+  // 普通出牌由土星梦主应答；解封抵消由当前回合的阿波罗应答。牌尚未离手。
   const decree = state.pendingSaturnDecree;
   if (decree) {
     const master = state.players[decree.masterID];
     const user = state.players[decree.userID];
-    if (decree.userID !== state.currentPlayerID || state.turnPhase !== 'action') {
-      push('pending_decree_turn', `律令的应答只能挂在出牌者 ${decree.userID} 的出牌阶段`);
+    const isResponse = decree.move === 'respondCancelUnlock';
+    if (
+      state.turnPhase !== 'action' ||
+      state.currentPlayerID !== (isResponse ? decree.masterID : decree.userID)
+    ) {
+      push('pending_decree_turn', '律令只能在对应玩家的出牌阶段等待应答');
     }
-    if (decree.masterID !== state.dreamMasterID) {
-      push('pending_decree_master', `pendingSaturnDecree.masterID=${decree.masterID} 不是梦主`);
+    if (
+      isResponse ? decree.masterID === state.dreamMasterID : decree.masterID !== state.dreamMasterID
+    ) {
+      push('pending_decree_master', `律令的应答座位 ${decree.masterID} 与触发方式不符`);
     }
-    if (!master || !master.isAlive || master.characterId !== 'dm_saturn_territory') {
-      push('pending_decree_saturn', `梦主 ${decree.masterID} 不是存活的土星·领地`);
+    if (
+      !master?.isAlive ||
+      !hasEffectiveMasterSkill(state, decree.masterID, 'dm_saturn_territory')
+    ) {
+      push('pending_decree_saturn', `座位 ${decree.masterID} 没有可用的律令`);
     }
-    if (decree.userID === state.dreamMasterID) {
-      push('pending_decree_user', '律令只针对其他玩家打出的牌，出牌者不应是梦主');
+    if (decree.userID === decree.masterID) {
+      push('pending_decree_user', '律令只针对其他玩家打出的牌');
+    }
+    if (isResponse) {
+      const window = state.pendingResponseWindow;
+      if (
+        state.pendingUnlock?.playerID !== decree.masterID ||
+        window?.sourceAbilityID !== 'action_unlock_effect_1' ||
+        !window.responders.includes(decree.userID) ||
+        window.responded.includes(decree.userID) ||
+        decree.cardId !== 'action_unlock'
+      ) {
+        push('pending_decree_response', '日冕的律令缺少对应的解封抵消响应');
+      }
     }
     if (user && !user.hand.includes(decree.cardId)) {
       push('pending_decree_card', `被打出的 ${decree.cardId} 应当还在出牌者 ${decree.userID} 手里`);

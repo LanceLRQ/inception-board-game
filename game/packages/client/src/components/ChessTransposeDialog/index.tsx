@@ -1,4 +1,4 @@
-// 棋局·易位 Dialog（梦主专属）
+// 棋局·易位 Dialog（由待决状态指定的技能拥有者操作）
 // docs/manual/06-dream-master.md:109-116，即将打开的金库只能与另一个未开的金库交换。
 
 import { useState } from 'react';

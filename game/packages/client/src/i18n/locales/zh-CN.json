@@ -660,6 +660,7 @@
       "needSameNamePair": "本回合每打出 2 张同名牌，才能发动一次",
       "noFreshInDiscard": "弃牌堆里没有本回合未使用过的牌",
       "noKillThisTurn": "本回合还没有击杀过玩家",
+      "venusBeforePlay": "重影只能在本回合打出第一张牌前发动",
       "nothingToMirror": "本回合还没有打出 SHOOT 类牌或 KICK，没有可复制的效果",
       "needTwoInHand": "需要手里至少有 2 张牌",
       "gaiaBottomLayer": "你在第 1 层，不能把其余玩家移进迷失层",

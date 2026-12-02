@@ -1,18 +1,18 @@
 # 黄金轨迹基线（由 goldenTrace.test.ts 生成；更新方式与规则见该测试文件头部）
 # checkpointEvery=50 maxSteps=1200 games=70
-# acceptedMoves=88/96
-# neverAccepted=masterActivateNightmare,masterDiscardNightmare,playGreenRayArrest,playHaleyImpact,playLunaFullMoon,playPaprikSalvation,resolveUnlock,useVenusMirrorWorld
+# acceptedMoves=89/96
+# neverAccepted=masterActivateNightmare,masterDiscardNightmare,playGreenRayArrest,playHaleyImpact,playLunaFullMoon,playPaprikSalvation,resolveUnlock
 # pendingFieldsSeen=peekReveal,pendingAriesChoice,pendingAthenaWit,pendingBlackHoleLevy,pendingChessTranspose,pendingDarwinReturn,pendingDiceRoll,pendingGraft,pendingGravity,pendingKillHandover,pendingLibra,pendingNightmareParams,pendingNightmareUnlock,pendingPeekDecision,pendingResonance,pendingResponseWindow,pendingSaturnDecree,pendingShootMove,pendingShootResponse,pendingShootSkillChoice,pendingSudgerRolls,pendingUnlock,pendingVaultDecision,pendingVirgoChoice
 # charactersSeen=53 playedActionCards=20
 n=4 seed=s4-1 steps=306 accepted=276 end=gameover outcome=master:deck_exhausted final=d504ac321bed38aaca64b21b8e777303 cp=40cb41cdfc20ab4b,f72836ac4b026218,540c6ba635492497,fdc7deddbdbf7076,1693950f19d7501b,4632e79977ba7ad5
-n=4 seed=s4-2 steps=356 accepted=313 end=gameover outcome=master:deck_exhausted final=1706dc87d0a99754df346824c386ef18 cp=8779ecbdb7a3f2bc,d78173e3c6a7c90a,e4754c2d170070a2,15ba5a90b48f28c8,7b42c23045c6a09e,918c6b63da8ea207,104b7956de8113f1
+n=4 seed=s4-2 steps=378 accepted=335 end=gameover outcome=master:deck_exhausted final=56bc21136f082aba6540ceb632eeb790 cp=8779ecbdb7a3f2bc,d78173e3c6a7c90a,2da9a448400869d2,eec156fee045a434,117ed1d53580c2ed,2845a3dd6b35d426,558637751029b3d8
 n=4 seed=s4-3 steps=310 accepted=283 end=gameover outcome=master:deck_exhausted final=b0dfbb4966e84590c905d83936772c65 cp=30ecf1165a22d266,2a9847c27fe153bf,e29bed35ffbb4ef9,dd175aed58fe0657,7ec5e3953b45131a,73f4ee6301b9aac1
 n=4 seed=s4-4 steps=308 accepted=282 end=gameover outcome=master:deck_exhausted final=4314dd5711b317f8a2675c4043b4c2b9 cp=25f04d067d3e3cbb,0db347fe2b908640,e02c7612bd6b1915,1e0b6397ae9d1500,8746250e5b565511,ca6a4c13bb2d7896
 n=4 seed=s4-5 steps=345 accepted=318 end=gameover outcome=master:deck_exhausted final=3b67879372ddc1ffe1e16bc4de8d1f57 cp=e1a528313b0aa2a8,1b9177d7b103885c,66b99bd59a6bad46,28d8c968ffd6eaa5,8b123178733c0d18,6f01c4beea828ab3
 n=4 seed=s4-6 steps=284 accepted=263 end=gameover outcome=thief:secret_vault_opened final=b530b44624b9432128aaad18157fd360 cp=b92adaaa8c7b9d6e,a32553724ce613f9,09a8677ec6e14953,276e58f3dd226912,67fa4f20c49d77a3
 n=4 seed=s4-7 steps=76 accepted=72 end=gameover outcome=thief:secret_vault_opened final=12cb8303e24429278cebb7ad0b960c8f cp=91eaac382e33bb53
 n=4 seed=s4-8 steps=386 accepted=351 end=gameover outcome=master:deck_exhausted final=cb0627abcae41906750640db47b4d534 cp=273b72536c32ed2c,6b046076dbc37c0c,ac6380d4f9c2386b,25d9a4e905f5e94a,c8fd3c9517c275ac,c8e0a2f3b5e8eee5,a6977261e134104e
-n=4 seed=s4-9 steps=368 accepted=328 end=gameover outcome=master:deck_exhausted final=58dc3e036a05d0a1834a22fd2f690efb cp=dc1709a117b170dd,b0b5a4ea826683b8,bf40da7fa20505bf,10f7ac11d7e95d06,0b185987de582876,328b62c974048e3a,11c24bb58572334b
+n=4 seed=s4-9 steps=393 accepted=353 end=gameover outcome=master:deck_exhausted final=3fbe6c48847baa1955511a142419c153 cp=dc1709a117b170dd,b0b5a4ea826683b8,bf40da7fa20505bf,49c21ed97792e246,c31a089e4fe704d5,73d3c0539ca9b5ac,2b559fcf9b306ca8
 n=4 seed=s4-10 steps=237 accepted=214 end=gameover outcome=master:deck_exhausted final=99d850a9a1dd27a0f566b17583f8d0de cp=36571dc480986c24,993e94c677dc3ae6,1b726a8897787362,19be79832459cbfc
 n=5 seed=s5-1 steps=319 accepted=287 end=gameover outcome=master:deck_exhausted final=b0417a4c1a7feeb0ed488bac87094248 cp=b175430b562d49f6,15be5021f44c848e,f4da0b751afefe0d,2aef11d5fe73a174,9a91ac9794a5d59d,db093b3f83e37bb2
 n=5 seed=s5-2 steps=220 accepted=202 end=gameover outcome=master:deck_exhausted final=5aab093e4928531b52f87be247d09afe cp=26453f99bb678031,6e1da20847c4e631,48b76020f8b4b27d,b4642a4073b2aa31
@@ -48,25 +48,25 @@ n=8 seed=s8-1 steps=341 accepted=302 end=gameover outcome=master:deck_exhausted 
 n=8 seed=s8-2 steps=323 accepted=290 end=gameover outcome=master:deck_exhausted final=a8ac096f8e72468cb38855fff2f4a441 cp=bf7f3d1841301c1f,bcd5e5112719df97,a97344800a3d46c8,acba443ff00b2d9b,733709a5503e09b7,ab895547658c1e43
 n=8 seed=s8-3 steps=319 accepted=289 end=gameover outcome=master:deck_exhausted final=7969266568b67e4ec846c2240125ce78 cp=c11910f029eb111f,245ae1c40bd7c807,8c3c09a49fbf3b4c,defa0a8de03c22b4,fa4462f5b64556a4,17fadc506005a529
 n=8 seed=s8-4 steps=325 accepted=300 end=gameover outcome=master:deck_exhausted final=a407eee1f102474030cda179665a12a4 cp=be993801d87922be,ac8469d282a59753,a57aa0665b5039e6,d454d7344335bbe3,321361979d365e8d,7d704a7f86b20009
-n=8 seed=s8-5 steps=320 accepted=287 end=gameover outcome=master:deck_exhausted final=670f912890dabe5a1f665040fa15e9d6 cp=355b4200123caa13,f15e92568c896823,1a1a3aaed47b59ac,57d42d9d912306d1,b4e0c7bb50df9eeb,411032d4771c3aa8
+n=8 seed=s8-5 steps=419 accepted=387 end=gameover outcome=master:deck_exhausted final=3870f9c6ad1c6a186c1884eafcdb543d cp=355b4200123caa13,1b8732474190629f,52be82900dca5876,06722392f027c0d9,b912833044ea51a7,1961395379e66fdb,c91f53519ed477c0,c897871522d913ee
 n=8 seed=s8-6 steps=346 accepted=313 end=gameover outcome=master:deck_exhausted final=2d963774ab0c9fee07bcbf89da1e2a50 cp=8c9aa01912b7edaa,a3d3030744104ddf,e83f107fec57fbf3,f8da5e705d4f832d,c89a80d25735daea,c3a30fdf76e421ca
 n=8 seed=s8-7 steps=434 accepted=393 end=gameover outcome=master:deck_exhausted final=5ee61b556fed44698d2723c1315b681a cp=5c76a3ae26207f39,0bd8f66eb36faac2,c1e51403a34b2d82,e4bd8d2705753a42,e42cfb1bd451843f,df099438a65ec4a8,ea0923fb1db679da,fc20feab6d403ea9
 n=8 seed=s8-8 steps=295 accepted=268 end=gameover outcome=master:deck_exhausted final=878c441a58c333444a5fc369025062fb cp=336d2d08e59cb2fc,4f9fc97f82a83fad,e62aa90560566376,d05e5748fcd88d5c,ba9073e1f62330b8
-n=8 seed=s8-9 steps=308 accepted=279 end=gameover outcome=master:deck_exhausted final=42d9b3b8c7e52d2564ad89e61e47f1f3 cp=2b3c1080ade5fd44,d095f1db3fd41be3,fed70f4bd7569c0d,c9d612acbff5e334,4b6d4cea196150e3,abcd93469fed4821
+n=8 seed=s8-9 steps=357 accepted=327 end=gameover outcome=master:deck_exhausted final=c5c66432f08cec8894cc626ca50ab7e6 cp=2b3c1080ade5fd44,d095f1db3fd41be3,e55795dcfe30fcd3,490719c2f1894ac5,9ab8a2edc69dac8f,d20c2cca3ad1d5b0,13a269ee4c582c53
 n=8 seed=s8-10 steps=366 accepted=334 end=gameover outcome=master:deck_exhausted final=da22596f7518a5bd60f8065f42b927e5 cp=ce9d3bddab510f01,d5ffdf835219979f,4acadd2f813352f0,167b053f767e5975,450fbaff1debba63,c997e7cb623ca0ac,809fdcc0ef0cc8f1
-n=9 seed=s9-1 steps=298 accepted=269 end=gameover outcome=master:deck_exhausted final=65a4502a806e03deb25d310a8efce413 cp=526f5ace9e8e58c9,ce86dc8b53f431f5,c63a250c75dabcd7,857cb1f1c02acbdc,01a1bd09b9d00045
+n=9 seed=s9-1 steps=211 accepted=198 end=gameover outcome=master:deck_exhausted final=41b7a50de847ff70895108e1187b0e14 cp=d5f8a9438d8209ba,ae5f9cbc1098e912,5dbd97d0b79226d5,2393b01ad0fe1860
 n=9 seed=s9-2 steps=221 accepted=201 end=gameover outcome=master:deck_exhausted final=05f0eec4afc57db58c4978f1f002f292 cp=1030f6aaadfd9fd0,1dadc52cb9f54f02,10ef9f74952999fb,6a83170450f0063b
 n=9 seed=s9-3 steps=260 accepted=234 end=gameover outcome=master:deck_exhausted final=b5b8e0e473e4295a1065bb8fd8f6829e cp=4f282ae44500163c,2391376a7ca9a4b3,2a18cf999e80b733,3109f767d1cad190,b121ad22b8f10f62
 n=9 seed=s9-4 steps=396 accepted=360 end=gameover outcome=master:deck_exhausted final=439fe70fdf73cffb32e85b8bd79c8e74 cp=7326f0de523e3c28,b5fc88758e7f076f,321c55bc7c4fd5bd,3c1baf4be2d87394,dd14c07a8e0f258a,ac3528a8cf046922,fc8d3032772ac487
 n=9 seed=s9-5 steps=385 accepted=346 end=gameover outcome=master:deck_exhausted final=5661dd5d0c9d910d24b13fc5af46dfdc cp=099cb8996bc90960,2dc6436b9a2c8e18,098795d406c02e3a,60cbdbd2194a5aee,f7a8f38c753cd971,2443cee06ab79627,1d4e87634774763f
-n=9 seed=s9-6 steps=398 accepted=363 end=gameover outcome=master:deck_exhausted final=b61f6313512d26107deb82c53f4ffe7c cp=0f9e5abbaed0b528,5c50ea04af78cb7b,7982b01592174ad5,da25c9a82193bba2,e414675380245ba3,f7d3cc0b6e69b38c,0c9d8d19ddad7b63
+n=9 seed=s9-6 steps=244 accepted=222 end=gameover outcome=thief:secret_vault_opened final=410d623b62f83f87f4f2ebbdcc86f3b2 cp=0f9e5abbaed0b528,5c50ea04af78cb7b,7982b01592174ad5,da25c9a82193bba2
 n=9 seed=s9-7 steps=329 accepted=301 end=gameover outcome=master:deck_exhausted final=2ee27d5446c598456ac60875569c8e68 cp=c37c1a5d5604919e,37e5a912e43634f8,b40d37015cb8f1d0,36c7ffeddb39065c,76fbacca0efe32ea,55942fea7763d14e
 n=9 seed=s9-8 steps=322 accepted=288 end=gameover outcome=master:deck_exhausted final=abed97b821aed3ea0305344a1cec721d cp=4cfc0666292af59d,1c6d0c255b38edd6,cb6692245c83923f,af0b8c613f627ab5,4b63150035d32802,2b70dd97aaaf6df3
 n=9 seed=s9-9 steps=308 accepted=283 end=gameover outcome=master:deck_exhausted final=60344460bdd589d2d4fc34bcb01c8d06 cp=d2d252c2d39472f4,4bc499dcfe23117c,2fa85e2a91475269,a264e9d7fc008ac3,fcac5beb2861e72e,37949f6c6d0cb52f
 n=9 seed=s9-10 steps=209 accepted=186 end=gameover outcome=master:deck_exhausted final=06995739fdb038c76e7589f39ea5eab4 cp=6f784473aea632ef,87d08cf14e3d64bd,4eaa50d28a189de7,7bdb774ab1cca276
 n=10 seed=s10-1 steps=441 accepted=404 end=gameover outcome=master:deck_exhausted final=61740bc7eb4e7f22b283c4397afe8445 cp=5b0f57a14d1f6011,8595a016ab7da63e,3851df1d1db4c776,d4713038a803d5f0,62f5d35751f319d6,78b1d2203b50ee4e,79eb890505b10250,415caae4493c71c0
 n=10 seed=s10-2 steps=235 accepted=217 end=gameover outcome=master:deck_exhausted final=b7564e42bda7fe9c9fbe3d2dba0dc844 cp=20eb1060311d7168,94b21044a7a907c4,c95943ab3f743520,037afd1666da2dee
-n=10 seed=s10-3 steps=203 accepted=182 end=gameover outcome=master:deck_exhausted final=46317f231da010317b4fff8d20ee6843 cp=b120d811e98bbed2,2993a11edaab1cad,41ef0fd51a915f4f,f93645b4bd82fac4
+n=10 seed=s10-3 steps=194 accepted=177 end=gameover outcome=master:deck_exhausted final=623964863bc21185f6bc7b1e691a69c7 cp=b120d811e98bbed2,2993a11edaab1cad,6855db35e606765b
 n=10 seed=s10-4 steps=267 accepted=240 end=gameover outcome=master:deck_exhausted final=601859c7331f022ed8f3523ff61b605a cp=8a0959b3d50a225d,8bb624451acea019,2dc342d48a738fb8,696661864b374cd2,bb678b2833f4ee37
 n=10 seed=s10-5 steps=253 accepted=224 end=gameover outcome=master:deck_exhausted final=7114a19ced0cb0c315739e43d4119c63 cp=a90689a8b87ffa09,a8ae245612d1775e,d630e0fa03883ef4,95b3371eac9bd04c,ecd1e7d5140b9ca4
 n=10 seed=s10-6 steps=365 accepted=336 end=gameover outcome=master:deck_exhausted final=8f7b4f49dfa72b0333721d784d668e06 cp=84388ab95b16669e,f11f714d1c2b4e43,69cdcf2e53696256,02cd02e7a8eb9a94,dade87deb7fccea9,a63df599d704765b,6f71a234e82db188

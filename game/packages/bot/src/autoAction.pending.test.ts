@@ -392,3 +392,49 @@ it.each([
   expect(nextAutoAction(s, { humanPlayerIDs: [shooterID] })).toBeNull();
   expect(nextAutoAction(s, NO_HUMAN)).toMatchObject({ playerID: shooterID, args: [activate] });
 });
+
+describe('日冕的 Bot 行动', () => {
+  it('律令优先于原响应窗口，按阿波罗的座位抵消响应牌并恢复原窗口', () => {
+    const base = thiefTurn('corona-decree');
+    const owner = base.ctx.currentPlayer;
+    const master = base.G.dreamMasterID;
+    const other = base.G.playerOrder.find((id) => id !== owner && id !== master)!;
+    let s = patchPlayers(
+      base,
+      {
+        [owner]: { characterId: 'thief_apollo', hand: [UNLOCK, UNLOCK] },
+        [master]: { characterId: 'dm_saturn_territory' },
+        [other]: { hand: [UNLOCK] },
+      },
+      { turnPhase: 'action' },
+    );
+    s = must(s, { playerID: owner, move: 'playUnlock', args: [UNLOCK] });
+    s = must(s, { playerID: master, move: 'respondSaturnDecree', args: [null] });
+    s = must(s, { playerID: other, move: 'respondCancelUnlock', args: [] });
+    expect(nextAutoAction(s, { humanPlayerIDs: [owner] })).toBeNull();
+    const action = nextAutoAction(s, { ...NO_HUMAN, policySeatIDs: [owner] })!;
+    expect(action).toMatchObject({ playerID: owner, move: 'respondSaturnDecree', args: [UNLOCK] });
+    expect(must(s, action).G.pendingResponseWindow?.responded).toContain(other);
+  });
+
+  it('易位点名阿波罗，Bot 未知金库内容时合法放过', () => {
+    const base = thiefTurn('corona-chess');
+    const owner = base.ctx.currentPlayer;
+    const master = base.G.dreamMasterID;
+    const s = patchPlayers(
+      base,
+      {
+        [owner]: { characterId: 'thief_apollo', hand: [UNLOCK] },
+        [master]: { characterId: 'dm_chess' },
+      },
+      {
+        turnPhase: 'action',
+        pendingChessTranspose: { layer: 1, openerID: owner, fromUnlock: true, chooserID: owner },
+      },
+    );
+    expect(nextAutoAction(s, { humanPlayerIDs: [owner] })).toBeNull();
+    const action = nextAutoAction(s, { humanPlayerIDs: [master], policySeatIDs: [owner] })!;
+    expect(action).toMatchObject({ playerID: owner, move: 'respondChessTranspose', args: [] });
+    expect(must(s, action).G.pendingChessTranspose).toBeNull();
+  });
+});

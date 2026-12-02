@@ -198,6 +198,21 @@ describe('awaitingNotice', () => {
   });
 });
 
+it('日冕易位和律令点名阿波罗，等待提示不将他标作梦主', () => {
+  const chess = viewWith({
+    dreamMasterID: '9',
+    pendingChessTranspose: { openerID: '0', layer: 2, chooserID: '0' },
+  });
+  expect(awaitingNotice(chess, '0')).toEqual({ mine: true, hasOwnUi: true });
+  expect(awaitedSeatIDs(chess, '9')).toEqual(['0']);
+  const saturn = viewWith({
+    dreamMasterID: '9',
+    pendingSaturnDecree: { masterID: '0', userID: '1', cardId: 'action_unlock' },
+  });
+  expect(awaitingNotice(saturn, '9')).toEqual({ mine: false });
+  expect(awaitedSeatIDs(saturn, '9')).toEqual(['0']);
+});
+
 describe('awaitedSeatIDs', () => {
   it('没有待决状态时为空', () => {
     expect(awaitedSeatIDs(viewWith({}), '1')).toEqual([]);

@@ -203,15 +203,16 @@ export function MatchDialogs({ controller }: MatchDialogsProps) {
         onCancel={() => play.dreamTransit.cancel()}
       />
 
-      {/* 棋局·易位（梦主专属） */}
-      {view?.pendingChessTranspose && viewerSeat === view.dreamMasterID && (
-        <ChessTransposeDialog
-          key={`${view.turnNumber}-${view.pendingChessTranspose.openerID}-${view.pendingChessTranspose.layer}`}
-          openingLayer={view.pendingChessTranspose.layer}
-          vaults={view.vaults}
-          onRespond={(...layers) => void makeMove('respondChessTranspose', layers)}
-        />
-      )}
+      {/* 棋局·易位 */}
+      {view?.pendingChessTranspose &&
+        viewerSeat === (view.pendingChessTranspose.chooserID ?? view.dreamMasterID) && (
+          <ChessTransposeDialog
+            key={`${view.turnNumber}-${view.pendingChessTranspose.openerID}-${view.pendingChessTranspose.layer}`}
+            openingLayer={view.pendingChessTranspose.layer}
+            vaults={view.vaults}
+            onRespond={(...layers) => void makeMove('respondChessTranspose', layers)}
+          />
+        )}
 
       {/* 万有引力 · 多目标选择 */}
       <GravityTargetPickerDialog

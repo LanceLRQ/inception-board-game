@@ -17,9 +17,11 @@ import {
   getCancerAuraBonus,
   getMidsummerExtraDraws,
   getMidsummerWorldThiefBonus,
+  hasEffectiveMasterSkill,
   isCancerShelterActive,
   isOutwardThief,
   isPlutoHellWorldActive,
+  plutoBurningTargets,
 } from './skills.js';
 
 // 黑洞世界观下的解封次数上限只有这一处定义，在 skills/masterSkills.ts；这里再导出，方便与其他上限放在一起取用
@@ -55,7 +57,7 @@ export function getDiscardRequired(state: SetupState, playerID: string): number 
   return limit === null ? 0 : Math.max(0, player.hand.length - limit);
 }
 
-/** 这个座位此刻能否主动改变抽牌方式或张数。抽牌加成等被动技能没有选择。 */
+/** 这个座位此刻是否有抽牌阶段可选的主动技能。抽牌加成等被动技能没有选择。 */
 export function hasAvailableDrawSkill(state: SetupState, playerID: string): boolean {
   const player = state.players[playerID];
   if (
@@ -67,6 +69,12 @@ export function hasAvailableDrawSkill(state: SetupState, playerID: string): bool
     denyAction(state, playerID, 'doDraw') !== null
   )
     return false;
+  if (
+    player.hand.length > 0 &&
+    hasEffectiveMasterSkill(state, playerID, 'dm_pluto_hell') &&
+    plutoBurningTargets(state).length > 0
+  )
+    return true;
   switch (player.characterId) {
     case 'thief_joker':
       return true;
@@ -118,10 +126,9 @@ export function getTurnDrawCount(
   plutoRoll: number | null,
 ): number {
   const isThief = isOutwardThief(state, playerID);
-  const isMaster = playerID === state.dreamMasterID;
   const base =
     needsPlutoHellRoll(state, playerID) && plutoRoll !== null ? plutoRoll : BASE_DRAW_COUNT;
-  const midsummerMasterBonus = isMaster ? getMidsummerExtraDraws(state) : 0;
+  const midsummerMasterBonus = getMidsummerExtraDraws(state, playerID);
   const midsummerThiefBonus = isThief ? getMidsummerWorldThiefBonus(state) : 0;
   return base + midsummerMasterBonus + midsummerThiefBonus + getCancerAuraBonus(state, playerID);
 }

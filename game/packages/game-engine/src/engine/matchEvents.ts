@@ -92,7 +92,7 @@ export const MASKED_ACTOR_FIELDS: ReadonlySet<string> = new Set([
 
 export function describeMatchEvents(args: DescribeArgs): DescribedEvent[] {
   const { before, after, ctxBefore, ctxAfter, request } = args;
-  // 雅典娜 / 土星梦主放过之后，被挂起的出牌在同一步里重放：这一步的动作者是出牌者，不是应答的人
+  // 急智和律令放过后，重放出牌或解封抵消。动作者归到打出牌的人。
   const played = after.playedCardsThisTurn.length > before.playedCardsThisTurn.length;
   const replayed =
     played &&
@@ -100,9 +100,9 @@ export function describeMatchEvents(args: DescribeArgs): DescribedEvent[] {
     before.pendingAthenaWit &&
     !after.pendingAthenaWit
       ? before.pendingAthenaWit.userID
-      : played &&
-          request.move === 'respondSaturnDecree' &&
+      : request.move === 'respondSaturnDecree' &&
           before.pendingSaturnDecree &&
+          (played || before.pendingSaturnDecree.move === 'respondCancelUnlock') &&
           !after.pendingSaturnDecree &&
           request.args[0] === null
         ? before.pendingSaturnDecree.userID

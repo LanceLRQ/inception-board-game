@@ -313,7 +313,7 @@ export interface MatchView {
   pendingResonance: PendingResonanceView | null;
   pendingNightmareUnlock: { playerID: string; layer: number; nightmareId: CardID } | null;
   pendingNightmareParams: { activatorID: string; layer: number; nightmareId: CardID } | null;
-  pendingChessTranspose: { layer: number; openerID: string } | null;
+  pendingChessTranspose: { layer: number; openerID: string; chooserID?: string } | null;
   pendingKillHandover: { victimID: string; killerID: string; count: number } | null;
   pendingShootSkillChoice: {
     kind: NonNullable<SetupState['pendingShootSkillChoice']>['kind'] | null;
@@ -757,6 +757,9 @@ export function viewFor(G: SetupState, viewer: Viewer, options: MatchViewOptions
       ? {
           layer: G.pendingChessTranspose.layer,
           openerID: G.pendingChessTranspose.openerID,
+          ...(G.pendingChessTranspose.chooserID
+            ? { chooserID: G.pendingChessTranspose.chooserID }
+            : {}),
         }
       : null,
     pendingKillHandover: G.pendingKillHandover
@@ -789,7 +792,10 @@ export function viewFor(G: SetupState, viewer: Viewer, options: MatchViewOptions
         }
       : null,
     shiftSnapshot: G.shiftSnapshot ? viewShiftSnapshot(G.shiftSnapshot) : null,
-    pendingResponseWindow: G.pendingResponseWindow ? viewWindow(G.pendingResponseWindow) : null,
+    pendingResponseWindow:
+      G.pendingResponseWindow && !G.pendingSaturnDecree
+        ? viewWindow(G.pendingResponseWindow)
+        : null,
     pendingPeekDecision: pendingPeekDecision
       ? { peekerID: pendingPeekDecision.peekerID, targetLayer: pendingPeekDecision.targetLayer }
       : null,

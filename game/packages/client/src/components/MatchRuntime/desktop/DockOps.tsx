@@ -25,12 +25,11 @@ export function DockOps({ controller, skillReady }: DockOpsProps) {
   const skillStamp = `${turn.number}:${turn.phase}`;
   const autoDraw = useDrawStore((s) => s.autoDraw);
   const setAutoDraw = useDrawStore((s) => s.setAutoDraw);
-  const drawSkills = skillPanel
-    ? getSkillEntries(skillPanel.context).filter(
-        (entry) => entry.enabled && entry.skill.requiredPhase === 'draw',
-      )
-    : [];
   const drawPhase = turn.isMine && turn.phase === 'draw' && !winner;
+  const drawSkills =
+    drawPhase && skillPanel
+      ? getSkillEntries(skillPanel.context).filter((entry) => entry.enabled)
+      : [];
   const hasDrawSkill =
     drawPhase &&
     (drawSkills.length > 0 ||

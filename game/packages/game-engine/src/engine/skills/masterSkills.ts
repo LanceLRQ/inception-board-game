@@ -2,6 +2,7 @@
 // 对照：docs/manual/06-dream-master.md
 
 import { isMazeSkillDisabled, isMazeTargetImmune } from '../maze.js';
+import { hasEffectiveMasterSkill } from './masterSkillAccess.js';
 import type { SetupState, PlayerSetup } from '../../setup.js';
 import {
   drawCards,
@@ -112,11 +113,11 @@ const CHESS_MAX_USES = 2;
 const CHESS_WORLD_PEEK_DRAW = 2;
 
 /** docs/manual/06-dream-master.md 棋局。易位仅在将要开库时提出。 */
-export function canChessTranspose(state: SetupState): boolean {
-  const master = state.players[state.dreamMasterID];
+export function canChessTranspose(state: SetupState, playerID = state.dreamMasterID): boolean {
+  const master = state.players[playerID];
   return (
-    master?.characterId === 'dm_chess' &&
-    !isMazeSkillDisabled(state, master.id) &&
+    !!master &&
+    hasEffectiveMasterSkill(state, playerID, 'dm_chess') &&
     canUseSkill(master, CHESS_SKILL_ID, 'perGameLimitN', CHESS_MAX_USES) &&
     state.vaults.filter((v) => !v.isOpened).length >= 2
   );
@@ -130,7 +131,7 @@ export function applyChessTranspose(
   vaultIndex2: number,
 ): SetupState {
   const master = state.players[masterID];
-  if (!master || master.characterId !== 'dm_chess') return state;
+  if (!master || !hasEffectiveMasterSkill(state, masterID, 'dm_chess')) return state;
   if (!canUseSkill(master, CHESS_SKILL_ID, 'perGameLimitN', CHESS_MAX_USES)) return state;
 
   const vaults = state.vaults;
@@ -186,8 +187,10 @@ export const HARBOR_TSUNAMI_SKILL_ID = 'dm_harbor.skill_0';
  * 对照：docs/manual/06-dream-master.md 港口 149 行「所有盗梦者必须按游戏顺序各掷一次骰子」
  */
 export function harborTsunamiTargets(state: SetupState): string[] {
-  const mid = findMasterID(state);
-  if (!mid || isMazeSkillDisabled(state, mid) || state.players[mid]?.characterId !== 'dm_harbor')
+  if (
+    !hasEffectiveMasterSkill(state, state.dreamMasterID, 'dm_harbor') &&
+    !hasEffectiveMasterSkill(state, state.currentPlayerID, 'dm_harbor')
+  )
     return [];
   return state.playerOrder.filter((pid) => {
     const p = state.players[pid];
@@ -233,9 +236,8 @@ export function checkHarborWin(state: SetupState): boolean {
  * 盛夏·充盈：梦主额外抽牌数（=未派发的贿赂牌张数，已派出的不算）
  * 对照：docs/manual/06-dream-master.md 盛夏「每拥有1张未派发的贿赂牌则多抽牌1张」
  */
-export function getMidsummerExtraDraws(state: SetupState): number {
-  if (isMazeSkillDisabled(state, state.dreamMasterID)) return 0;
-  if (getMasterCharacterID(state) !== 'dm_midsummer') return 0;
+export function getMidsummerExtraDraws(state: SetupState, playerID = state.dreamMasterID): number {
+  if (!hasEffectiveMasterSkill(state, playerID, 'dm_midsummer')) return 0;
   return (state.bribePool ?? []).filter((b) => b.status === 'inPool').length;
 }
 
@@ -256,9 +258,9 @@ const BLACK_HOLE_HEART_LOCK_REGEN = 2;
 export function applyBlackHoleReverse(
   state: SetupState,
   originalHeartLocks: Record<number, number>,
+  playerID = state.dreamMasterID,
 ): SetupState {
-  if (isMazeSkillDisabled(state, state.dreamMasterID)) return state;
-  if (getMasterCharacterID(state) !== 'dm_black_hole') return state;
+  if (!hasEffectiveMasterSkill(state, playerID, 'dm_black_hole')) return state;
 
   let s = state;
   for (const layerStr of Object.keys(s.layers)) {
@@ -289,12 +291,11 @@ export function getOriginalHeartLocks(state: SetupState): Record<number, number>
 
 /**
  * 黑洞·倒流的结算点：梦主自己回合的抽牌阶段（抽牌与略过抽牌都算，抽牌阶段照常经过）调用一次。
- * 非梦主回合、梦主不是黑洞时原样返回；与梦主是否存活无关。
+ * 黑洞本人死亡时仍可触发，借用倒流的阿波罗须存活。
  * 对照：docs/manual/06-dream-master.md 黑洞 133 行「无论梦主此前死亡与否，都可以增加 2 个心锁」
  */
 export function settleBlackHoleReverse(state: SetupState): SetupState {
-  if (state.currentPlayerID !== state.dreamMasterID) return state;
-  return applyBlackHoleReverse(state, getOriginalHeartLocks(state));
+  return applyBlackHoleReverse(state, getOriginalHeartLocks(state), state.currentPlayerID);
 }
 
 /** 黑洞世界观：解封次数上限改为 2 */
@@ -388,12 +389,12 @@ export function applySaturnDecree(
   state: SetupState,
   masterID: string,
   discardCardId: CardID,
-  countered: { userID: string; cardId: CardID },
+  countered: { userID: string; cardId: CardID; isResponse?: boolean },
 ): SetupState | null {
   const master = state.players[masterID];
-  if (isMazeSkillDisabled(state, masterID)) return null;
-  if (!master || master.characterId !== 'dm_saturn_territory') return null;
-  if (!master.isAlive) return null;
+  if (!master?.isAlive || !hasEffectiveMasterSkill(state, masterID, 'dm_saturn_territory'))
+    return null;
+  if (masterID === countered.userID) return null;
   if (!master.hand.includes(discardCardId)) return null;
   if (!isSameNameCard(discardCardId, countered.cardId)) return null;
   const user = state.players[countered.userID];
@@ -409,7 +410,7 @@ export function applySaturnDecree(
     players: { ...s.players, [countered.userID]: { ...user, hand } },
     deck: { ...s.deck, discardPile: [...s.deck.discardPile, countered.cardId] },
   };
-  s = recordCardPlayed(s, countered.cardId);
+  if (!countered.isResponse) s = recordCardPlayed(s, countered.cardId);
   return drawCards(s, masterID, 1);
 }
 
@@ -433,10 +434,11 @@ export function canImperialPickFromPool(
   masterID: string,
   poolIndex: number,
 ): boolean {
+  // docs/manual/06-dream-master.md:153-163：重金只伴随派发贿赂，日冕不授予派发权。
+  if (!isDreamMaster(state, masterID)) return false;
   const master = state.players[masterID];
-  if (isMazeSkillDisabled(state, masterID)) return false;
-  if (!master || master.characterId !== 'dm_imperial_city') return false;
-  if (!master.isAlive) return false;
+  if (!hasEffectiveMasterSkill(state, masterID, 'dm_imperial_city')) return false;
+  if (!master?.isAlive) return false;
   const bribe = state.bribePool[poolIndex];
   return bribe !== undefined && bribe.status === 'inPool';
 }
@@ -471,10 +473,11 @@ export function applySecretPassageTeleport(
   transitCardId: CardID,
 ): SetupState | null {
   const master = state.players[masterID];
-  if (!master || master.characterId !== 'dm_secret_passage') return null;
-  if (!master.isAlive) return null;
+  if (!master?.isAlive || !hasEffectiveMasterSkill(state, masterID, 'dm_secret_passage'))
+    return null;
   const target = state.players[targetID];
-  if (!target || !target.isAlive || !isOutwardThief(state, targetID)) return null;
+  if (!target?.isAlive || !isOutwardThief(state, targetID) || isMazeTargetImmune(state, targetID))
+    return null;
   if (transitCardId !== 'action_dream_transit') return null;
   if (!master.hand.includes(transitCardId)) return null;
   if (
@@ -505,10 +508,11 @@ export function applyUranusPower(
   targetLayer: Layer,
 ): SetupState | null {
   const master = state.players[masterID];
-  if (!master || master.characterId !== 'dm_uranus_firmament') return null;
-  if (!master.isAlive) return null;
+  if (!master?.isAlive || !hasEffectiveMasterSkill(state, masterID, 'dm_uranus_firmament'))
+    return null;
   const target = state.players[targetID];
-  if (!target || !target.isAlive || !isOutwardThief(state, targetID)) return null;
+  if (!target?.isAlive || !isOutwardThief(state, targetID) || isMazeTargetImmune(state, targetID))
+    return null;
   // 必须移动到不同层
   if (target.currentLayer === targetLayer) return null;
   // 不能送迷失层
@@ -534,20 +538,9 @@ export const PLUTO_BURNING_SKILL_ID = 'dm_pluto_hell.skill_0';
 const PLUTO_DRAW_THRESHOLD = 2;
 const PLUTO_DRAW_AMOUNT = 2;
 
-/** 冥王星·业火：弃 1 → 所有手牌<2 的盗梦者抽 2 */
-export function applyPlutoBurning(
-  state: SetupState,
-  masterID: string,
-  discardCardId: CardID,
-): SetupState | null {
-  const master = state.players[masterID];
-  if (!master || master.characterId !== 'dm_pluto_hell') return null;
-  if (!master.isAlive) return null;
-  if (!master.hand.includes(discardCardId)) return null;
-
-  // 前置检查：必须存在至少 1 名手牌<2 的存活盗梦者（manual §30 "不产生效果的技能不能无故启动"）
-  // 对照：docs/manual/06-dream-master.md 冥王星·地狱 详述
-  const targets = state.playerOrder.filter((pid) => {
+/** docs/manual/06-dream-master.md:30：按发动前的手牌数选出受益的盗梦者。 */
+export function plutoBurningTargets(state: SetupState): string[] {
+  return state.playerOrder.filter((pid) => {
     const p = state.players[pid];
     return (
       p?.isAlive &&
@@ -556,6 +549,19 @@ export function applyPlutoBurning(
       p.hand.length < PLUTO_DRAW_THRESHOLD
     );
   });
+}
+
+/** 冥王星·业火：弃 1 → 所有手牌<2 的盗梦者抽 2 */
+export function applyPlutoBurning(
+  state: SetupState,
+  masterID: string,
+  discardCardId: CardID,
+): SetupState | null {
+  const master = state.players[masterID];
+  if (!master?.isAlive || !hasEffectiveMasterSkill(state, masterID, 'dm_pluto_hell')) return null;
+  if (!master.hand.includes(discardCardId)) return null;
+
+  const targets = plutoBurningTargets(state);
   if (targets.length === 0) return null;
 
   // 弃 1
@@ -577,17 +583,14 @@ export const MARS_KILL_SKILL_ID = 'dm_mars_battlefield.skill_0';
 /** 火星·杀戮：是否可以发动（梦主为火星且手牌有解封） */
 export function canMarsKill(state: SetupState, masterID: string): boolean {
   const master = state.players[masterID];
-  if (!master || master.characterId !== 'dm_mars_battlefield') return false;
-  if (!master.isAlive) return false;
+  if (!master?.isAlive || !hasEffectiveMasterSkill(state, masterID, 'dm_mars_battlefield'))
+    return false;
   return master.hand.includes('action_unlock');
 }
 
 /** 火星·杀戮：弃掉 1 张解封（不消耗 perTurn 计数；梦魇结算由 moves/masterSkills.ts 接入） */
 export function applyMarsKillDiscardUnlock(state: SetupState, masterID: string): SetupState | null {
-  const master = state.players[masterID];
-  if (!master || master.characterId !== 'dm_mars_battlefield') return null;
-  if (!master.isAlive) return null;
-  if (!master.hand.includes('action_unlock')) return null;
+  if (!canMarsKill(state, masterID)) return null;
 
   return discardCard(state, masterID, 'action_unlock' as CardID);
 }
@@ -608,14 +611,12 @@ export function applyMercuryReverse(
   cardId: CardID,
   targetPlayerID: string,
 ): SetupState | null {
-  const masterID = state.dreamMasterID;
-  if (targetPlayerID !== masterID || isMazeSkillDisabled(state, masterID)) return null;
-
+  const masterID = targetPlayerID;
   const master = state.players[masterID];
-  if (!master || !master.isAlive) return null;
-  if (master.characterId !== 'dm_mercury_route') return null;
+  if (!master?.isAlive || !hasEffectiveMasterSkill(state, masterID, 'dm_mercury_route'))
+    return null;
 
-  // 出牌者不是梦主自己
+  // docs/manual/06-dream-master.md:55-61：不能取得自己打出的牌。
   if (cardPlayerID === masterID) return null;
 
   const cardPlayer = state.players[cardPlayerID];

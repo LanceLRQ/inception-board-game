@@ -85,7 +85,8 @@ const RIGHTS_RULES: readonly RightsRule[] = [
     field: 'pendingChessTranspose',
     blocking: true,
     moves: ['respondChessTranspose'],
-    actors: (G) => (G.pendingChessTranspose ? [G.dreamMasterID] : null),
+    actors: (G) =>
+      G.pendingChessTranspose ? [G.pendingChessTranspose.chooserID ?? G.dreamMasterID] : null,
   },
   {
     field: 'pendingShootMove',
@@ -121,7 +122,9 @@ const RIGHTS_RULES: readonly RightsRule[] = [
     moves: ['passResponse', 'respondCancelUnlock'],
     actors: (G) => {
       const w = G.pendingResponseWindow;
-      return w ? w.responders.filter((id) => !w.responded.includes(id)) : null;
+      return w && !G.pendingSaturnDecree
+        ? w.responders.filter((id) => !w.responded.includes(id))
+        : null;
     },
   },
   {

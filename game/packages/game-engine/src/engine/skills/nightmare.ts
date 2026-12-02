@@ -5,6 +5,7 @@ import type { SetupState, BribeSetup } from '../../setup.js';
 import { seededShuffle } from '../../prng.js';
 import type { CardID } from '@icgame/shared';
 import { canUseSkill, markSkillUsed } from './usage.js';
+import { hasEffectiveMasterSkill } from './masterSkillAccess.js';
 import { isShootClassCard } from './thiefMovement.js';
 import { isOutwardThief } from './masterSkills.js';
 import { isMarsBattlefieldWorldActive } from './masterWorldviews.js';
@@ -166,7 +167,9 @@ export function applyVenusDouble(
 ): SetupState | null {
   const master = state.players[masterID];
   if (!master) return null;
-  if (master.characterId !== 'dm_venus_mirror') return null;
+  if (!hasEffectiveMasterSkill(state, masterID, 'dm_venus_mirror')) return null;
+  // docs/manual/06-dream-master.md:66：重影在打出本回合第一张牌之前使用。
+  if (state.playedCardsThisTurn.length > 0) return null;
   if (!master.isAlive) return null;
   if (!canUseSkill(master, VENUS_DOUBLE_SKILL_ID, 'ownTurnOncePerTurn')) return null;
 

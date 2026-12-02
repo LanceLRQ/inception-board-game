@@ -3,7 +3,7 @@
 // 把「待结算事项该由谁、用哪个 move 收尾」与「Bot 回合怎么出牌」统一成一个判定：
 // 调用方（本地对局 Worker、全 Bot 对局回归）循环调用它，再交给运行器执行即可。
 
-import { InceptionCityGame, viewFor } from '@icgame/game-engine';
+import { InceptionCityGame, viewFor, type MatchView } from '@icgame/game-engine';
 import type { SetupState } from '@icgame/game-engine/setup';
 import { applyMove, type GameDef, type MatchState } from '@icgame/game-engine/runner';
 import {
@@ -106,6 +106,20 @@ export function nextAutoAction(
     return { playerID: roller, move: 'rollDice', args: [], why: `${roller} 掷骰` };
   }
 
+  // 土星·律令：应答者可以是土星梦主或阿波罗。原解封窗口须等律令结算后再处理。
+  const decree = G.pendingSaturnDecree;
+  if (decree) {
+    if (isHuman(decree.masterID)) return null;
+    return (
+      policyResponse(decree.masterID) ?? {
+        playerID: decree.masterID,
+        move: 'respondSaturnDecree',
+        args: [null],
+        why: `${decree.masterID} 不发动律令`,
+      }
+    );
+  }
+
   // 解封的所有响应者可同时行动。首位真人思考期间，后面的策略 Bot 也能在共享截止前响应。
   const window = G.pendingResponseWindow;
   if (window) {
@@ -156,17 +170,25 @@ export function nextAutoAction(
     };
   }
   if (G.pendingChessTranspose) {
-    if (isHuman(G.dreamMasterID)) return null;
-    const view = seatView(G.dreamMasterID);
-    const layer = view.pendingChessTranspose!.layer;
+    const { layer } = G.pendingChessTranspose;
+    const chooser = G.pendingChessTranspose.chooserID ?? G.dreamMasterID;
+    if (isHuman(chooser)) return null;
+    const view = seatView(chooser);
+    const masterSide = view.players[chooser]?.faction === 'master';
+    const visibleContent = (vault: MatchView['vaults'][number]) =>
+      vault.contentType ?? view.knownVaults[vault.layer];
     const vault = view.vaults.find((v) => v.layer === layer);
-    const coin = view.vaults.find((v) => !v.isOpened && v.contentType === 'coin');
-    const args = vault?.contentType === 'secret' && coin ? [layer, coin.layer] : [];
+    const preferred = masterSide ? 'coin' : 'secret';
+    const replacement = view.vaults.find(
+      (v) => v.layer !== layer && !v.isOpened && visibleContent(v) === preferred,
+    );
+    const args =
+      vault && visibleContent(vault) !== preferred && replacement ? [layer, replacement.layer] : [];
     return {
-      playerID: G.dreamMasterID,
+      playerID: chooser,
       move: 'respondChessTranspose',
       args,
-      why: args.length ? '易位保护秘密金库' : '跳过易位',
+      why: args.length ? '易位换入已知金库' : '跳过易位',
     };
   }
   if (G.pendingKillHandover) {
@@ -327,20 +349,6 @@ export function nextAutoAction(
         move: 'respondAthenaWit',
         args: [null],
         why: `${wit.athenaID} 放弃急智`,
-      }
-    );
-  }
-
-  // 土星·律令：以梦主本人的名义应答；按策略行动的 Bot 梦主有同名牌就抵消，否则放过；梦主是真人就等他选择。
-  const decree = G.pendingSaturnDecree;
-  if (decree) {
-    if (isHuman(decree.masterID)) return null;
-    return (
-      policyResponse(decree.masterID) ?? {
-        playerID: decree.masterID,
-        move: 'respondSaturnDecree',
-        args: [null],
-        why: `${decree.masterID} 不发动律令`,
       }
     );
   }

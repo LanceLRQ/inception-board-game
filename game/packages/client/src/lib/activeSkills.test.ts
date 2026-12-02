@@ -1032,3 +1032,44 @@ describe('筑梦师·迷宫：主动技能', () => {
     });
   });
 });
+
+describe('日冕的可用性', () => {
+  const players = {
+    apollo: { isAlive: true, currentLayer: 1, bribeReceived: 0, handCount: 1 },
+    other: { isAlive: true, currentLayer: 1, bribeReceived: 0, handCount: 2 },
+    master: { isAlive: true, currentLayer: 2, bribeReceived: 0, handCount: 1 },
+  };
+  const ctx = baseCtx({
+    characterId: 'thief_apollo',
+    masterCharacterId: 'dm_pluto_hell',
+    faction: 'master',
+    isDreamMaster: false,
+    seat: 'apollo',
+    dreamMasterID: 'master',
+    hand: ['action_kick'],
+    players,
+  });
+  const burning = (context: ActiveSkillContext) =>
+    getSkillEntries(context).find((entry) => entry.skill === PLUTO_BURNING);
+
+  it.each(['draw', 'action', 'discard'])('业火在本人%s阶段按盗梦者身份计入自己', (turnPhase) => {
+    expect(burning({ ...ctx, turnPhase })?.enabled).toBe(true);
+  });
+
+  it('回合外及死亡没有技能，迷宫置灰，剩两张且没有其他目标则拒绝', () => {
+    expect(burning({ ...ctx, isHumanTurn: false })).toBeUndefined();
+    expect(burning({ ...ctx, isAlive: false })).toBeUndefined();
+    expect(burning({ ...ctx, mazedPlayerID: 'apollo' })?.reason?.key).toBe('skill.reason.maze');
+    expect(
+      burning({
+        ...ctx,
+        hand: ['action_kick', 'action_unlock'],
+        players: { ...players, apollo: { ...players.apollo, handCount: 2 } },
+      })?.reason?.key,
+    ).toBe('skill.reason.noPlutoTarget');
+    expect(getSkillEntries(ctx).map((e) => e.skill.id)).toEqual([
+      APOLLO_WORSHIP.id,
+      PLUTO_BURNING.id,
+    ]);
+  });
+});

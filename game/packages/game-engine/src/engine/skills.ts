@@ -2,6 +2,7 @@
 // 引擎各处与测试照旧从这里取用。
 
 export * from './skills/usage.js';
+export * from './skills/masterSkillAccess.js';
 export * from './skills/thiefShoot.js';
 export * from './skills/thiefMovement.js';
 export * from './skills/thiefCards.js';
