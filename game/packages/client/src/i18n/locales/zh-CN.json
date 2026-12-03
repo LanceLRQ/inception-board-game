@@ -825,6 +825,9 @@
       "skillSheetDesc": "选择要发动的技能"
     }
   },
+  "gameGuide": {
+    "title": "游戏教程说明书"
+  },
   "board": {
     "layerName": {
       "0": "迷失层",
@@ -869,9 +872,15 @@
       "lostHere": "迷失者在此 · 可弃手牌复活",
       "lostEmpty": "无人迷失",
       "heartLock": "心锁 {{n}}",
+      "heartLockBroken": "心锁已破",
       "noteUnlock": "{{name}} 在此层打出【解封】· 响应窗口开启中",
       "noteOccupants": "此层 {{n}} 人",
       "noteEmpty": "此层无人"
+    },
+    "history": {
+      "recent": "实时战报",
+      "openAll": "全部历史",
+      "empty": "暂无关键动态"
     },
     "activity": {
       "aria": "最新动态",
@@ -1191,10 +1200,26 @@
     "seat": {
       "hiddenName": "？",
       "current": "行动中",
+      "self": "我",
       "lost": "迷失",
       "master": "梦主",
       "unrevealed": "未翻露",
       "worldView": "世界观：{{names}}"
+    },
+    "reference": {
+      "identity": "我的身份",
+      "faction": {
+        "master": "梦主",
+        "thief": "盗梦者"
+      },
+      "unassigned": "角色待分配",
+      "openCharacter": "查看完整角色卡",
+      "card": "卡牌介绍",
+      "actionCard": "行动牌",
+      "openCard": "阅读完整卡牌解析",
+      "details": "点击查看解析",
+      "target": "使用目标",
+      "effect": "关键效果"
     },
     "top": {
       "brand": "盗梦都市",

@@ -34,7 +34,7 @@ export function DesktopDock({
         controller.viewerSeat,
         playback,
       );
-  const { readingItem, select } = useHandSelection();
+  const { readingItem, select, hover } = useHandSelection();
   const verdictCtx = { isMyTurn: turn.isMine, turnPhase: turn.phase, winner };
   const verdict = readingItem ? cardVerdict(readingItem, verdictCtx) : null;
   const inDiscard = turn.phase === 'discard' && hand.mustDiscard;
@@ -79,6 +79,7 @@ export function DesktopDock({
                 reading={readingItem?.index === item.index}
                 blocked={isBlockedInAction(item, verdictCtx)}
                 arriving={arriving.has(item.index)}
+                onHover={(active) => hover(active ? item.index : null)}
                 onTap={() => {
                   if (item.mode === 'discard') {
                     hand.tap(item.index);

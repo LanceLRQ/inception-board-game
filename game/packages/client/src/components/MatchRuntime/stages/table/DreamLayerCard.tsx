@@ -1,7 +1,7 @@
 import { useMediaQuery } from '../../../../hooks/useMediaQuery';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Coins, KeyRound, TriangleAlert } from 'lucide-react';
+import { Coins, KeyRound, LockOpen, TriangleAlert } from 'lucide-react';
 import { MATCH_MAX_PLAYERS } from '@icgame/shared';
 import { getCardImageUrl } from '../../../../lib/cardImages';
 import { getCardName } from '../../../../lib/cards';
@@ -68,6 +68,10 @@ export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCa
   const face = vault ? vaultFaces[vault.contentType] : 'vault_back';
   const vaultName = getCardName(face);
   const layerNumber = t('board.tower.layerNumber', { layer: row.layer });
+  const brokenLock = row.heartLock === 0;
+  const heartLockLabel = brokenLock
+    ? t('board.tower.heartLockBroken')
+    : t('board.tower.heartLock', { n: row.heartLock });
   const nightmareCardId = row.nightmare?.cardId;
   const nightmareLabel = nightmareCardId ? getCardName(nightmareCardId) : '梦魇未公开';
   const vaultStatus = (item: (typeof row.vaults)[number] | undefined) =>
@@ -141,7 +145,14 @@ export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCa
           </span>
         </span>
       </button>
-      {flipped && <span className="tabletop-layer-badge">{layerNumber}</span>}
+      {(flipped || row.hasViewer) && (
+        <div className="tabletop-layer-badges">
+          {flipped && <span className="tabletop-layer-badge">{layerNumber}</span>}
+          {row.hasViewer && (
+            <span className="tabletop-layer-here">{t('board.tower.herePlayer')}</span>
+          )}
+        </div>
+      )}
       <div className="tabletop-layer-players">
         {occupants.slice(0, visibleCount).map((o) => (
           <OccupantChip key={o.id} occupant={o} onOpenCard={onOpenCard} size={avatarSize} />
@@ -157,9 +168,18 @@ export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCa
           </span>
         )}
       </div>
-      <span className="tabletop-layer-die">
-        <Die value={row.heartLock} size={29} />
-        {row.heartLock === 0 && <span>0</span>}
+      <span
+        className="tabletop-layer-die"
+        data-broken={brokenLock || undefined}
+        role="img"
+        title={heartLockLabel}
+        aria-label={heartLockLabel}
+      >
+        {brokenLock ? (
+          <LockOpen size={19} aria-hidden />
+        ) : (
+          <Die value={row.heartLock} size={29} label="" />
+        )}
       </span>
       <div className="tabletop-layer-controls">
         {row.nightmare && (

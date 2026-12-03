@@ -136,3 +136,26 @@ describe('梦境层的占位者', () => {
     expect(overflow?.getAttribute('title')).toContain(names);
   });
 });
+
+describe('梦境层状态提示', () => {
+  it('本人所在层在正面和金库翻面都显示角标，离开后清除', () => {
+    render(row);
+    expect(layer().textContent).toContain('你在此层');
+    render({ ...row, vaults: [gold] });
+    expect(layer().dataset.flipped).toBe('true');
+    expect(layer().textContent).toContain('你在此层');
+    render({ ...row, hasViewer: false, vaults: [gold] });
+    expect(layer().textContent).not.toContain('你在此层');
+  });
+
+  it('提供带当前点数的心锁提示，归零时改为已破锁语义和图标', () => {
+    render({ ...row, heartLock: 4 });
+    const die = () => layer().querySelector('.tabletop-layer-die');
+    expect(die()?.getAttribute('title')).toBe('心锁 4');
+    expect(die()?.getAttribute('aria-label')).toBe('心锁 4');
+    render({ ...row, heartLock: 0 });
+    expect(die()?.getAttribute('title')).toBe('心锁已破');
+    expect(die()?.getAttribute('aria-label')).toBe('心锁已破');
+    expect(die()?.querySelector('svg')).not.toBeNull();
+  });
+});

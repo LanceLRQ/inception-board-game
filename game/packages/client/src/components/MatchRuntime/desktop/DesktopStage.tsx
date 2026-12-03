@@ -1,9 +1,7 @@
 import { PlayerAvatar } from '../../PlayerIdentity/PlayerAvatar';
 import { PlayerName } from '../../PlayerIdentity/PlayerName';
-import { useMemo, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { useReducedMotion } from 'framer-motion';
-import { resolveReducedMotion } from '../../../theme/effects';
-import { useEffectsStore } from '../../../stores/useEffectsStore';
+import { useMemo, type ReactNode } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import type { MatchController } from '../controllerTypes';
 import type { BoardModel } from '../model/boardModel';
 import type { StageState } from '../model/stageState';
@@ -11,6 +9,7 @@ import { buildSeatViews, currentWorldView } from '../model/seatModel';
 import { markersBySeat } from '../seatMarkers';
 import { awaitedSeatIDs } from '../awaitingNotice';
 import { MatchOutcome } from '../shared/MatchOutcome';
+import { MatchRecentActivity } from '../shared/MatchHistoryPanel';
 import { TableBoard } from '../stages/table/TableBoard';
 import { NoticeStack } from './NoticeStack';
 import { SeatStatusBadges } from '../../SeatStatusBadges';
@@ -21,7 +20,7 @@ import { cardTargetKind } from '../model/handDerive';
 import { getCardImageUrl } from '../../../lib/cardImages';
 import { ChatBubble } from '../shared/ChatBubble';
 import { CardArt } from '../../CardArt';
-import { getCardMeta } from '../../../lib/cards';
+import { getCardMeta, getCharacterSkillSummary } from '../../../lib/cards';
 import { CARD_SUMMARIES } from '../../../lib/cardSummaries';
 
 interface DesktopStageProps {
@@ -40,61 +39,36 @@ export function DesktopStage({
   children,
   onRestart,
 }: DesktopStageProps) {
-  const systemReduced = useReducedMotion();
-  const motionPref = useEffectsStore((s) => s.prefs.motion);
-  const reduced = resolveReducedMotion(motionPref, !!systemReduced);
-  const listRef = useRef<HTMLDivElement>(null);
-  const previous = useRef<{ current: string; order: string[] }>({ current: '', order: [] });
-
   const seats = useMemo(() => {
     const entries = buildSeatViews(
       state,
       controller.stage ? markersBySeat(controller.stage.seats) : undefined,
       controller.view ? awaitedSeatIDs(controller.view, state.viewerID) : [],
     );
-    entries.sort((a, b) => state.playerOrder.indexOf(a.id) - state.playerOrder.indexOf(b.id));
-    const index = entries.findIndex((s) => s.isCurrent);
-    return index > 0 ? [...entries.slice(index), ...entries.slice(0, index)] : entries;
+    return entries.sort(
+      (a, b) => state.playerOrder.indexOf(a.id) - state.playerOrder.indexOf(b.id),
+    );
   }, [state, controller.stage, controller.view]);
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    const prior = previous.current;
-    previous.current = { current: state.currentPlayerID, order: seats.map((s) => s.id) };
-    if (!list || prior.current === state.currentPlayerID || !prior.current) return;
-    list.scrollTop = 0;
-    if (reduced) return;
-    const offset = prior.order.indexOf(state.currentPlayerID);
-    if (offset < 1) return;
-    const elements = [...list.children] as HTMLElement[];
-    const stride = elements[1] ? elements[1].offsetTop - elements[0]!.offsetTop : 0;
-    const animations = elements.map((element, index) => {
-      const oldIndex = prior.order.indexOf(seats[index]!.id);
-      const wrapped = oldIndex < offset;
-      return element.animate(
-        [
-          {
-            transform: `translateY(${wrapped ? stride : (oldIndex - index) * stride}px)`,
-            opacity: wrapped ? 0 : 1,
-          },
-          { transform: 'translateY(0)', opacity: 1 },
-        ],
-        { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' },
-      );
-    });
-    return () => animations.forEach((a) => a.cancel());
-  }, [state.currentPlayerID, seats, reduced]);
   const world = currentWorldView(state);
   const { t } = useTranslation();
-  const { readingItem } = useHandSelection();
-  const card = readingItem ? getCardMeta(readingItem.card) : undefined;
-  const target = readingItem ? cardTargetKind(readingItem.card, controller.playRole) : null;
+  const { previewItem } = useHandSelection();
+  const card = previewItem ? getCardMeta(previewItem.card) : undefined;
+  const target = previewItem ? cardTargetKind(previewItem.card, controller.playRole) : null;
+  const { self } = controller;
+  const characterId = self?.characterId;
+  const character = characterId ? getCharacterSkillSummary(characterId) : null;
+  const skills = character?.skills.length
+    ? character.skills
+    : character?.worldView
+      ? [character.worldView]
+      : [];
   return (
     <div className="tabletop-stage" data-testid="runtime-stage">
       <aside className="tabletop-players">
         <h2>
           同桌玩家 <small>{seats.length} 人</small>
         </h2>
-        <div className="tabletop-player-list" ref={listRef}>
+        <div className="tabletop-player-list">
           {seats.map((seat) => (
             <div
               key={seat.id}
@@ -116,9 +90,14 @@ export function DesktopStage({
               <div>
                 <b>
                   <PlayerName name={seat.nickname} characterId={seat.characterId} />
+                  {seat.isViewer && (
+                    <span className="tabletop-self-badge">{t('desktop.seat.self')}</span>
+                  )}
                 </b>
                 <p className="tabletop-player-status">
-                  {seat.isCurrent && <span className="tabletop-turn-label">行动中</span>}
+                  {seat.isCurrent && (
+                    <span className="tabletop-turn-label">{t('desktop.seat.current')}</span>
+                  )}
                   <span>{seat.isLost ? '迷失层' : `${seat.layer} 层`}</span>
                   <span>手牌 {seat.handCount}</span>
                   {seat.isAwaited && <span>应答中</span>}
@@ -171,33 +150,71 @@ export function DesktopStage({
         <NoticeStack controller={controller} onReserve={() => {}} />
       </section>
       <aside className="tabletop-reference">
-        <div className="tabletop-section-heading">
-          <h2>卡牌介绍</h2>
-          <span>{card ? '行动牌' : '尚未选择'}</span>
-        </div>
         <div className="tabletop-reference-body">
-          {card && readingItem ? (
-            <>
+          {card && previewItem ? (
+            <section className="tabletop-card-reference">
+              <div className="tabletop-section-heading">
+                <h2>{t('desktop.reference.card')}</h2>
+                <span>{t('desktop.reference.actionCard')}</span>
+              </div>
               <button
                 type="button"
                 className="tabletop-reference-art"
-                onClick={() => controller.preview.open(readingItem.card)}
-                aria-label="阅读完整卡牌解析"
+                onClick={() => controller.preview.open(previewItem.card)}
+                aria-label={t('desktop.reference.openCard')}
               >
-                <CardArt src={getCardImageUrl(readingItem.card)} trimBorder={false} />
-                <span>点击查看解析</span>
+                <CardArt src={getCardImageUrl(previewItem.card)} trimBorder={false} />
+                <span>{t('desktop.reference.details')}</span>
               </button>
-              <h3>{readingItem.name}</h3>
-              <p>{CARD_SUMMARIES[readingItem.card]}</p>
-              <small>使用目标</small>
-              <p>{target ? t(`desktop.hand.target.${target}`) : '无需目标'}</p>
-              <small>关键效果</small>
+              <h3>{previewItem.name}</h3>
+              <p>{CARD_SUMMARIES[previewItem.card]}</p>
+              <small>{t('desktop.reference.target')}</small>
+              <p>{t(`desktop.hand.target.${target ?? 'none'}`)}</p>
+              <small>{t('desktop.reference.effect')}</small>
               <p>{card.category === 'action' ? card.description : ''}</p>
-            </>
+            </section>
           ) : (
             <>
-              <h3>选一张手牌</h3>
-              <p>这里显示卡牌介绍与完整解析。游戏流程和全部卡牌可在下方说明书中查看。</p>
+              <section className="tabletop-identity">
+                <h2>{t('desktop.reference.identity')}</h2>
+                <div className="tabletop-identity-role">
+                  {character && (
+                    <CardArt
+                      src={getCardImageUrl(characterId)}
+                      className="tabletop-identity-art"
+                      trimBorder={false}
+                    />
+                  )}
+                  <div>
+                    {self && (
+                      <p className="tabletop-identity-faction">
+                        {t(`desktop.reference.faction.${self.faction}`)}
+                      </p>
+                    )}
+                    <h3>{character?.name ?? t('desktop.reference.unassigned')}</h3>
+                  </div>
+                </div>
+                {skills.length > 0 && (
+                  <ul className="tabletop-identity-skills">
+                    {skills.map((skill) => (
+                      <li key={skill.name}>
+                        <strong>{skill.name}</strong> {skill.description}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {characterId && (
+                  <button
+                    type="button"
+                    className="tabletop-reference-link"
+                    onClick={() => controller.preview.open(characterId)}
+                  >
+                    {t('desktop.reference.openCharacter')}
+                    <ArrowUpRight size={14} aria-hidden />
+                  </button>
+                )}
+              </section>
+              <MatchRecentActivity />
             </>
           )}
         </div>

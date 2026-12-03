@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Timer } from 'lucide-react';
+import { GameGuide } from '../../GameGuide';
 import { MatchMuteToggle } from '../shared/MatchMuteToggle';
 import type { MatchController } from '../controllerTypes';
 
@@ -40,6 +41,7 @@ export function MobileTopBar({ controller, topRight }: MobileTopBarProps) {
         </p>
       </div>
       {topRight}
+      <GameGuide iconOnly />
       <MatchMuteToggle />
     </header>
   );

@@ -37,6 +37,7 @@ export function PileRow({ deck, piles, onOpenCard, small = false, className }: P
   const { t } = useTranslation();
   const [discardOpen, setDiscardOpen] = useState(false);
   const top = piles.discard.at(-1) ?? null;
+  const topName = top === null ? undefined : getCardName(top);
   const { shown, folded } = playedStrip(piles.played);
   const percent = deck.total > 0 ? Math.round((deck.remaining / deck.total) * 100) : 0;
   const cardCls = cn(
@@ -77,22 +78,28 @@ export function PileRow({ deck, piles, onOpenCard, small = false, className }: P
 
       <button
         type="button"
-        className="ms-pile flex min-w-0 items-center gap-2 px-2 py-1 text-left disabled:cursor-default coarse:min-h-11"
+        className="ms-pile tabletop-pile-discard flex min-w-0 items-center gap-2 px-2 py-1 disabled:cursor-default"
         data-testid="pile-discard"
         disabled={top === null}
         onClick={() => setDiscardOpen(true)}
         aria-label={t('board.piles.discardOpen', { n: piles.discard.length })}
+        title={topName}
       >
-        <span className={cn(cardCls, top === null && 'ms-pile-empty')} aria-hidden>
+        <span
+          className={cn(cardCls, 'tabletop-discard-art', top === null && 'ms-pile-empty')}
+          aria-hidden
+        >
           {top !== null && <CardArt src={getCardImageUrl(top)} className="size-full" />}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="ms-pile-label">{t('board.piles.discard')}</span>
-          <span className="truncate text-[11px]">
-            {top === null ? t('board.piles.empty') : getCardName(top)}
+          <span className="tabletop-discard-meta">
+            <span className="ms-pile-label">{t('board.piles.discard')}</span>
+            <span className="tabletop-discard-count tabular-nums">
+              {t('board.piles.count', { n: piles.discard.length })}
+            </span>
           </span>
-          <span className="font-mono text-[10px] text-faint tabular-nums">
-            {t('board.piles.count', { n: piles.discard.length })}
+          <span className="tabletop-discard-name truncate">
+            {topName ?? t('board.piles.empty')}
           </span>
         </span>
       </button>
@@ -112,7 +119,7 @@ export function PileRow({ deck, piles, onOpenCard, small = false, className }: P
         {shown.length === 0 ? (
           <span className="truncate text-[11px] text-faint">{t('board.piles.playedEmpty')}</span>
         ) : (
-          <span className="flex min-w-0 items-center">
+          <span className="tabletop-played-strip flex min-w-0 items-center">
             {folded > 0 && <span className="mr-1 font-mono text-[10px] text-faint">+{folded}</span>}
             {shown.map((id, i) =>
               small ? (

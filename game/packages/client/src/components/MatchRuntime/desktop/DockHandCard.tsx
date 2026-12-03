@@ -17,6 +17,7 @@ interface DockHandCardProps {
   /** 行动阶段轮到本人但这张牌此刻打不出 */
   readonly blocked: boolean;
   readonly arriving?: boolean;
+  readonly onHover: (active: boolean) => void;
   readonly onTap: () => void;
   readonly onDetail: () => void;
 }
@@ -29,6 +30,7 @@ export function DockHandCard({
   reading,
   blocked,
   arriving = false,
+  onHover,
   onTap,
   onDetail,
 }: DockHandCardProps) {
@@ -49,6 +51,13 @@ export function DockHandCard({
       disabled={arriving}
       aria-hidden={arriving || undefined}
       {...handlers}
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse' && !arriving) onHover(true);
+      }}
+      onPointerLeave={(e) => {
+        handlers.onPointerLeave(e);
+        if (e.pointerType === 'mouse') onHover(false);
+      }}
       // 屏幕阅读器等辅助技术触发的合成点击（鼠标 / 触摸的点按已由指针事件处理）
       onClick={(e) => {
         if (e.detail === 0) onTap();

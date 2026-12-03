@@ -852,6 +852,9 @@
       "skillSheetDesc": "Choose a skill to use"
     }
   },
+  "gameGuide": {
+    "title": "Game Guide"
+  },
   "board": {
     "layerName": {
       "0": "Lost layer",
@@ -896,9 +899,15 @@
       "lostHere": "Lost players here · discard cards to revive",
       "lostEmpty": "Nobody lost",
       "heartLock": "Heart lock {{n}}",
+      "heartLockBroken": "Heart lock broken",
       "noteUnlock": "{{name}} played Unlock on this layer · response window open",
       "noteOccupants": "{{n}} here",
       "noteEmpty": "Nobody here"
+    },
+    "history": {
+      "recent": "Live Activity",
+      "openAll": "Full History",
+      "empty": "No key events yet"
     },
     "activity": {
       "aria": "Latest activity",
@@ -1218,10 +1227,26 @@
     "seat": {
       "hiddenName": "?",
       "current": "ACTING",
+      "self": "You",
       "lost": "LOST",
       "master": "MASTER",
       "unrevealed": "HIDDEN",
       "worldView": "World view: {{names}}"
+    },
+    "reference": {
+      "identity": "My Identity",
+      "faction": {
+        "master": "Dream Master",
+        "thief": "Dream Thief"
+      },
+      "unassigned": "Character pending",
+      "openCharacter": "View full character card",
+      "card": "Card Details",
+      "actionCard": "Action Card",
+      "openCard": "Read full card details",
+      "details": "Read full details",
+      "target": "Target",
+      "effect": "Key Effect"
     },
     "top": {
       "brand": "INCEPTION CITY",

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { History } from 'lucide-react';
+import type { MatchEvent } from '@icgame/game-engine';
 import type { MatchSource } from '../../../match/matchSource';
 import type { EventBatch } from '../../../match/eventFeed';
 import { getCardImageUrl } from '../../../lib/cardImages';
@@ -9,21 +10,79 @@ import { CardArt } from '../../CardArt';
 import { Dialog, DialogTitle } from '../../ui/dialog';
 import { mergePublicHistory, describeHistoryEvent } from './historyEntries';
 
-const HistoryContext = createContext<(() => void) | null>(null);
+const LIVE_EVENT_KINDS = new Set([
+  'card_played',
+  'cards_discarded',
+  'player_moved',
+  'player_died',
+  'player_revived',
+  'heart_lock_changed',
+  'unlock_resolved',
+  'vault_opened',
+  'vault_peeked',
+  'dice_rolled',
+  'bribe_dealt',
+  'nightmare_revealed',
+  'game_over',
+]);
+
+const HistoryContext = createContext<{
+  open: () => void;
+  recent: readonly MatchEvent[];
+  nicknameOf: (id: string) => string;
+} | null>(null);
 
 export function MatchHistoryButton() {
-  const open = useContext(HistoryContext);
-  if (!open) return null;
+  const history = useContext(HistoryContext);
+  if (!history) return null;
   return (
     <button
       type="button"
-      onClick={open}
+      onClick={history.open}
       className="tabletop-history-trigger"
       data-testid="match-history-open"
     >
       <History size={16} aria-hidden />
       历史记录
     </button>
+  );
+}
+
+export function MatchRecentActivity() {
+  const { t } = useTranslation();
+  const history = useContext(HistoryContext);
+  if (!history) return null;
+  const { recent, open, nicknameOf } = history;
+  return (
+    <section className="tabletop-activity">
+      <div className="tabletop-section-heading">
+        <h2>{t('board.history.recent')}</h2>
+        <button type="button" className="tabletop-reference-link" onClick={open}>
+          {t('board.history.openAll')}
+        </button>
+      </div>
+      {recent.length > 0 ? (
+        <ol>
+          {recent.map((event) => {
+            const entry = describeHistoryEvent(event, nicknameOf, (key) => t(key));
+            return (
+              <li key={`${event.stateID}:${event.index}`}>
+                {entry.text}
+                {entry.dice.length > 0 && (
+                  <span className="tabletop-activity-rolls">
+                    {entry.dice
+                      .map((row) => `${nicknameOf(row.player)} ${row.dice.join(' + ')}`)
+                      .join(' · ')}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p>{t('board.history.empty')}</p>
+      )}
+    </section>
   );
 }
 
@@ -65,14 +124,20 @@ export function MatchHistoryProvider({
     };
   }, [open, loadHistory, retry]);
   const events = useMemo(() => [...batches].reverse().flatMap((batch) => batch.events), [batches]);
-  return (
-    <HistoryContext.Provider
-      value={() => {
+  const history = useMemo(
+    () => ({
+      recent: events.filter((event) => LIVE_EVENT_KINDS.has(event.kind)).slice(0, 8),
+      nicknameOf,
+      open: () => {
         setLimit(100);
         setStatus(loadHistory ? 'loading' : 'ready');
         setOpen(true);
-      }}
-    >
+      },
+    }),
+    [events, nicknameOf, loadHistory],
+  );
+  return (
+    <HistoryContext.Provider value={history}>
       {children}
       <Dialog
         open={open}

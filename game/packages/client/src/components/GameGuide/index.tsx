@@ -1,11 +1,14 @@
 import { useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { BookOpen, ArrowLeft, ZoomIn } from 'lucide-react';
 import { Dialog, DialogTitle } from '../ui/dialog';
 import { versionedCardImageUrl } from '../../lib/cardImageVersion';
 import { GUIDE_CATEGORIES as categories, guideEntries } from '../../lib/cardReference';
 import { ReferenceText } from './ReferenceText';
 
-export function GameGuide() {
+export function GameGuide({ iconOnly = false }: { iconOnly?: boolean }) {
+  const { t } = useTranslation();
+  const title = t('gameGuide.title');
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState('tutorial');
   const [query, setQuery] = useState('');
@@ -44,9 +47,15 @@ export function GameGuide() {
   };
   return (
     <>
-      <button type="button" className="ms-btn guide-launch" onClick={() => setOpen(true)}>
-        <BookOpen size={16} />
-        游戏教程说明书
+      <button
+        type="button"
+        className={iconOnly ? 'guide-launch' : 'ms-btn guide-launch'}
+        aria-label={iconOnly ? title : undefined}
+        title={iconOnly ? title : undefined}
+        onClick={() => setOpen(true)}
+      >
+        <BookOpen size={iconOnly ? 20 : 16} aria-hidden />
+        {!iconOnly && title}
       </button>
       <Dialog
         open={open}
@@ -56,7 +65,7 @@ export function GameGuide() {
         data-testid="game-guide"
       >
         <header>
-          <DialogTitle>游戏教程说明书</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <p>103 个原版牌面 · 9 章规则 · 完整文字说明</p>
         </header>
         <select

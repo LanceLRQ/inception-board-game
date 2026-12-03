@@ -3,7 +3,9 @@ import type { MatchController, HandCardItem } from '../controllerTypes';
 
 interface HandSelection {
   readonly readingItem: HandCardItem | null;
+  readonly previewItem: HandCardItem | null;
   readonly select: (index: number | null) => void;
+  readonly hover: (index: number | null) => void;
 }
 const Context = createContext<HandSelection | null>(null);
 
@@ -24,12 +26,16 @@ export function HandSelectionProvider({
     hand.items.map((i) => i.card),
   ]);
   const [reading, setReading] = useState<{ index: number; stamp: string } | null>(null);
+  const [hovered, setHovered] = useState<typeof reading>(null);
   const readingItem = reading?.stamp === stamp ? (hand.items[reading.index] ?? null) : null;
+  const hoveredItem = hovered?.stamp === stamp ? (hand.items[hovered.index] ?? null) : null;
   return (
     <Context.Provider
       value={{
         readingItem,
+        previewItem: readingItem ?? hoveredItem,
         select: (index) => setReading(index === null ? null : { index, stamp }),
+        hover: (index) => setHovered(index === null ? null : { index, stamp }),
       }}
     >
       {children}
