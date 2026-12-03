@@ -2,7 +2,7 @@
 // 对照：docs/manual/04-action-cards.md §嫁接
 
 import { GitBranch } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { CardPickerGrid, CardPickerTile } from '../CardPickerTile';
 import {
   Dialog,
   DialogBody,
@@ -52,29 +52,24 @@ export function GraftResolverDialog({
         <DialogDescription>第 1 张位于最顶；顺序由挑选顺序决定。</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <div className="flex flex-wrap gap-2">
+        <CardPickerGrid>
           {hand.map((card, idx) => {
             const pickedIdx = picked.indexOf(idx);
             const isPicked = pickedIdx >= 0;
             return (
-              <button
+              <CardPickerTile
                 key={`graft-pick-${idx}-${card}`}
-                type="button"
+                cardId={card}
+                label={cardNameOf?.(card) ?? card}
+                tone="ok"
+                selected={isPicked}
+                orderBadge={isPicked ? `#${pickedIdx + 1}` : undefined}
                 onClick={() => onToggle(idx)}
-                className={cn(
-                  'rounded-full border px-2.5 py-0.5 text-[11px]',
-                  isPicked
-                    ? 'border-ok bg-ok/30 text-ok'
-                    : 'border-border bg-card hover:border-ok/60',
-                )}
-                data-testid={`graft-card-${idx}`}
-              >
-                {isPicked && <span className="mr-1 text-[10px]">#{pickedIdx + 1}</span>}
-                {cardNameOf?.(card) ?? card}
-              </button>
+                testId={`graft-card-${idx}`}
+              />
             );
           })}
-        </div>
+        </CardPickerGrid>
       </DialogBody>
       <DialogFooter>
         {onCancel && (

@@ -38,8 +38,8 @@ import {
   stepsFor,
   type SkillStepSpec,
 } from '../../lib/skillSteps';
+import { CardPickerGrid, CardPickerTile } from '../CardPickerTile';
 import { NightmareParamsForm } from '../NightmareParamsForm';
-import { CardPickLabel } from './CardPickLabel';
 
 interface SkillStepFormProps {
   readonly skill: ActiveSkillDescriptor;
@@ -129,29 +129,22 @@ export function SkillStepForm({
       case 'handCards': {
         const options = handChoicesFor(skill, context);
         return (
-          <div className="flex flex-wrap gap-2" data-testid="active-skill-step-cards">
-            {options.map((idx) => {
-              const on = picks.cards.includes(idx);
-              return (
-                <button
-                  key={`${context.hand[idx]}-${idx}`}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() =>
-                    setPicks({
-                      ...clearFrom(steps, stepAt + 1, picks),
-                      cards: [...toggleHandPick(picks.cards, idx, skill.pickCount)],
-                    })
-                  }
-                  className={cn(CHIP, on ? CHIP_ON : CHIP_OFF)}
-                  data-testid={`active-skill-step-card-${idx}`}
-                >
-                  {on && <Check className="size-3" aria-hidden />}
-                  <CardPickLabel cardId={context.hand[idx]!} />
-                </button>
-              );
-            })}
-          </div>
+          <CardPickerGrid testId="active-skill-step-cards">
+            {options.map((idx) => (
+              <CardPickerTile
+                key={`${context.hand[idx]}-${idx}`}
+                cardId={context.hand[idx]!}
+                selected={picks.cards.includes(idx)}
+                onClick={() =>
+                  setPicks({
+                    ...clearFrom(steps, stepAt + 1, picks),
+                    cards: [...toggleHandPick(picks.cards, idx, skill.pickCount)],
+                  })
+                }
+                testId={`active-skill-step-card-${idx}`}
+              />
+            ))}
+          </CardPickerGrid>
         );
       }
       case 'players': {
@@ -257,21 +250,18 @@ export function SkillStepForm({
       case 'discardCard': {
         const options = discardChoicesFor(skill, context);
         return (
-          <div className="flex flex-wrap gap-2" data-testid="active-skill-step-discard">
+          <CardPickerGrid testId="active-skill-step-discard">
             {options.map(({ card, count }) => (
-              <button
+              <CardPickerTile
                 key={card}
-                type="button"
+                cardId={card}
+                count={count}
                 onClick={() => pickInstant({ discardCard: card })}
-                className={cn(CHIP, CHIP_OFF)}
-                data-testid={`active-skill-step-discard-${card}`}
+                testId={`active-skill-step-discard-${card}`}
                 title={getCardName(card)}
-              >
-                <CardPickLabel cardId={card} />
-                {count > 1 && <span className="text-muted-foreground">×{count}</span>}
-              </button>
+              />
             ))}
-          </div>
+          </CardPickerGrid>
         );
       }
       case 'nightmareParams': {

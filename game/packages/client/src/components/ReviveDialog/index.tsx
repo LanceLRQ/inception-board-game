@@ -6,7 +6,7 @@
 import { useTranslation } from 'react-i18next';
 import { Check, HeartPulse } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { getCardName } from '../../lib/cards';
+import { CardPickerGrid, CardPickerTile } from '../CardPickerTile';
 import {
   Dialog,
   DialogBody,
@@ -105,32 +105,24 @@ export function ReviveDialog({
         <p className="mb-1.5 text-[11px] text-muted-foreground" data-testid="revive-cost">
           {t(costKey, { n: required, picked: picked.length })}
         </p>
-        <div className="flex flex-wrap gap-2" data-testid="revive-cards">
+        <CardPickerGrid testId="revive-cards">
           {hand.map((card, idx) => {
             const isPicked = picked.includes(idx);
             const usable = eligible[idx] !== false;
             return (
-              <button
+              <CardPickerTile
                 key={`revive-${idx}-${card}`}
-                type="button"
+                cardId={card}
+                tone="ok"
                 disabled={!usable}
-                aria-pressed={isPicked}
+                selected={isPicked}
                 title={usable ? undefined : t('revive.dialog.notTransit')}
                 onClick={() => onToggleCard(idx)}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] disabled:cursor-not-allowed disabled:opacity-40',
-                  isPicked
-                    ? 'border-ok bg-ok/30 text-ok'
-                    : 'border-border bg-card hover:border-ok/60',
-                )}
-                data-testid={`revive-card-${idx}`}
-              >
-                {isPicked && <Check className="size-3" aria-hidden />}
-                {getCardName(card)}
-              </button>
+                testId={`revive-card-${idx}`}
+              />
             );
           })}
-        </div>
+        </CardPickerGrid>
       </DialogBody>
       <DialogFooter>
         <button

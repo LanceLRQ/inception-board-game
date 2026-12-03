@@ -2,6 +2,7 @@
 // docs/manual/04-action-cards.md:222-232，轮到本人的座位时显示。
 
 import { Orbit } from 'lucide-react';
+import { CardPickerGrid, CardPickerTile } from '../CardPickerTile';
 import {
   Dialog,
   DialogBody,
@@ -58,19 +59,17 @@ export function GravityPoolPickerDialog({
         <DialogDescription>从池中选 1 张牌加入手牌。</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <div className="flex flex-wrap gap-2">
+        <CardPickerGrid>
           {pool.map((c, idx) => (
-            <button
+            <CardPickerTile
               key={`grav-pool-${idx}-${c}`}
-              type="button"
+              cardId={c}
+              label={cardNameOf?.(c) ?? c}
               onClick={() => onPick(c)}
-              className="rounded-full border border-acc/60 bg-card px-2.5 py-0.5 text-[11px] hover:bg-acc-soft"
-              data-testid={`grav-pool-${idx}`}
-            >
-              {cardNameOf?.(c) ?? c}
-            </button>
+              testId={`grav-pool-${idx}`}
+            />
           ))}
-        </div>
+        </CardPickerGrid>
       </DialogBody>
       {onCancel && (
         <DialogFooter>

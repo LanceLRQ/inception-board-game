@@ -31,7 +31,11 @@
  * coarse     触控场景：窄屏（<1024px）或粗指针设备。按钮 / 对话框里的控件在这个场景下命中区不小于 44×44，
  *            桌面鼠标场景保持紧凑
  */
-@custom-variant coarse (@media (max-width: 1023px), (pointer: coarse));
+@custom-variant coarse {
+  @media (max-width: 1023px), (pointer: coarse) {
+    @slot;
+  }
+}
 
 /*
  * 盗梦都市 - 断点策略（移动端优先）

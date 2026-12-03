@@ -32,24 +32,24 @@
 
 ## 阶段 2：统一卡牌选择器，升级所有选牌 / 出牌功能弹层
 
-- [ ] **2.1 新建通用卡牌选择组件 `CardPickerTile` 与 `CardMiniStrip`**
+- [x] **2.1 新建通用卡牌选择组件 `CardPickerTile` 与 `CardMiniStrip`**
   - 新建 `game/packages/client/src/components/CardPickerTile/index.tsx`（及对应单测与样式）：
     - 复用 `CardArt` + `getCardImageUrl(cardId)` + `getCardName(cardId)`，保持原版 `aspect-[745/1040]` 比例，自适应网格（桌面单卡宽约 76–88px，移动端 64–74px）。
     - 支持选中高亮 + 右上角勾选/序号徽章（`#1`、`#2`）、数量角标（`×2`）、自定义底部副标签（如分配接收者名）、不可选禁用态、键盘聚焦与 `aria-pressed`。
     - 完整透传 `data-testid`、`aria-label`、`title`、`disabled`，零破坏现有测试钩子。
   - 提供紧凑横向缩略图条 `CardMiniStrip`，用于天秤分牌「第一堆 / 第二堆」实时预览。
-- [ ] **2.2 第一批核心选牌弹层升级**
+- [x] **2.2 第一批核心选牌弹层升级**
   - `ReviveDialog/index.tsx`：手牌弃牌选择升级为卡牌网格（密道世界观非穿梭剂置灰）。
   - `GraftResolverDialog/index.tsx`：选 2 张手牌返牌库顶升级为卡牌网格（保留 `#1`/`#2` 顺序角标）。
   - `GravityPoolPickerDialog/index.tsx`：万有引力池挑选升级为卡牌网格。
   - `BlackSwanTourDialog/index.tsx`：黑天鹅·纷飞手牌分配升级为卡牌网格，并在卡片底部/角标展示已分配接收者状态。
   - `AwaitedResponseSheet.tsx`：全部 6 类选牌模式（狂热弃牌、天秤分牌、黑洞吞噬交牌、达尔文返牌/击杀交牌、雅典娜弃牌堆选牌、土星同名牌抵消）升级为 `CardPickerTile` 网格；天秤两堆预览升级为 `CardMiniStrip`。
-- [ ] **2.3 第二批技能与决策弹层升级**
+- [x] **2.3 第二批技能与决策弹层升级**
   - `ActiveSkillPanel/SkillStepForm.tsx`：`handCards` 与 `discardCard` 步骤升级为 `CardPickerTile` 网格。
   - `MatchDialogs.tsx`（`decreeSlot`）：附加死亡宣言选牌升级为紧凑卡牌选项。
   - `DreamTransitModeDialog/index.tsx`：SHOOT 与梦境穿梭剂二选一展示对应卡图（`shoot` / `dream_transit`）对比卡片。
   - `MasterNightmareDecisionDialog/index.tsx`：展示该层已翻开梦魇的卡图预览（若有 `state.nightmareId`）。
-- [ ] **2.4 单元测试与回归验证**
+- [x] **2.4 单元测试与回归验证**
   - 补充 `CardPickerTile` 单测及受影响弹层测试，验证 `typecheck`、`lint`、`copyright:check`、单测、`build`、E2E 全通过后提交。
 
 ---

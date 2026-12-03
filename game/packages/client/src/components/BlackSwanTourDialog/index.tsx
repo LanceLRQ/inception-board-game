@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getCardName } from '../../lib/cards';
+import { CardPickerGrid, CardPickerTile } from '../CardPickerTile';
 import {
   Dialog,
   DialogBody,
@@ -58,9 +59,10 @@ export function BlackSwanTourDialog({
       }}
       blocking={false}
       size="md"
+      className="tabletop-tour-dialog flex flex-col"
       data-testid="black-swan-tour-dialog"
     >
-      <DialogHeader>
+      <DialogHeader className="shrink-0">
         <DialogTitle>
           <span className="inline-flex items-center gap-2">
             <Send className="h-4 w-4 text-acc-bright" aria-hidden />
@@ -74,7 +76,7 @@ export function BlackSwanTourDialog({
           </span>
         )}
       </DialogHeader>
-      <DialogBody>
+      <DialogBody className="min-h-0 overflow-y-auto">
         {recipients.length === 0 ? (
           <p className="text-[12px] text-muted-foreground">{t('tour.noRecipients')}</p>
         ) : (
@@ -105,39 +107,32 @@ export function BlackSwanTourDialog({
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap gap-2" data-testid="tour-cards">
+            <CardPickerGrid testId="tour-cards">
               {hand.map((card, i) => {
                 const to = assigned[i] ?? null;
                 const state =
                   to === null ? t('tour.unassigned') : t('tour.assignedTo', { name: nameOf(to) });
                 return (
-                  <button
+                  <CardPickerTile
                     key={`${card}-${i}`}
-                    type="button"
+                    cardId={card}
+                    sublabel={state}
+                    selected={to !== null}
                     onClick={() => onTapCard(i)}
-                    aria-label={t('tour.cardAria', { name: getCardName(card), state })}
-                    data-testid={`tour-card-${i}`}
-                    data-assigned={to ?? ''}
-                    className={cn(
-                      'flex min-w-[88px] flex-col items-start gap-0.5 rounded-md border px-2.5 py-1.5 text-left text-[12px]',
-                      to === null
-                        ? 'border-border bg-card hover:border-acc/60'
-                        : 'border-acc bg-acc/20 text-acc-bright',
-                    )}
-                  >
-                    <span>{getCardName(card)}</span>
-                    <span className="text-[11px] text-muted-foreground">{state}</span>
-                  </button>
+                    ariaLabel={t('tour.cardAria', { name: getCardName(card), state })}
+                    testId={`tour-card-${i}`}
+                    dataAssigned={to ?? ''}
+                  />
                 );
               })}
-            </div>
+            </CardPickerGrid>
             <p className="text-[11px] text-muted-foreground" data-testid="tour-progress">
               {t('tour.progress', progress)}
             </p>
           </div>
         )}
       </DialogBody>
-      <DialogFooter>
+      <DialogFooter className="shrink-0">
         <button
           type="button"
           onClick={onCancel}

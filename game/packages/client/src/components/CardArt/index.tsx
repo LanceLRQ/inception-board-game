@@ -13,8 +13,8 @@ interface CardArtProps {
   /** 图片的替代文字；装饰性卡图传空串 */
   readonly alt?: string;
   readonly className?: string;
-  /** 没有图时的占位文字；不给就按图片地址查卡名，查不到显示类别名 */
-  readonly fallback?: string;
+  /** 没有图时的占位文字；默认显示卡名或类别名，false 只留色块 */
+  readonly fallback?: string | false;
   /** 裁掉扫描件的黑边（缺省裁）；要看整张原件的地方（卡牌详情）传 false */
   readonly trimBorder?: boolean;
 }
@@ -23,8 +23,11 @@ export function CardArt({ src, alt = '', className, fallback, trimBorder = true 
   const { t } = useTranslation();
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (!src || failedSrc === src || isPlaceholderMode()) {
-    const fb = artFallbackFor(src, fallback);
-    const text = fb.name ?? (fb.category ? t(`cardArt.category.${fb.category}`) : '');
+    const fb = artFallbackFor(src, fallback || undefined);
+    const text =
+      fallback === false
+        ? null
+        : (fb.name ?? (fb.category ? t(`cardArt.category.${fb.category}`) : ''));
     return (
       <span
         className={cn(

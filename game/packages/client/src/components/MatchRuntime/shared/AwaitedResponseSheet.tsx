@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { getCardName } from '../../../lib/cards';
+import { CardMiniStrip, CardPickerGrid, CardPickerTile } from '../../CardPickerTile';
 import {
   Dialog,
   DialogBody,
@@ -63,13 +64,7 @@ function Pile({ title, cards, emptyText, testId }: PileProps) {
   return (
     <div className="rounded-md border border-line px-2.5 py-2" data-testid={testId}>
       <p className="mb-1 text-[11px] text-dim">{title}</p>
-      {cards.length === 0 ? (
-        <p className="text-[12px] text-faint">{emptyText}</p>
-      ) : (
-        <p className="text-[12px] leading-relaxed text-foreground">
-          {cards.map((c) => getCardName(c)).join('、')}
-        </p>
-      )}
+      <CardMiniStrip cards={cards} emptyText={emptyText} />
     </div>
   );
 }
@@ -94,18 +89,17 @@ export function AwaitedResponseSheet({ controller }: AwaitedResponseSheetProps) 
     description = t('awaited.sheet.zealotDiscard.desc');
     confirmLabel = t('awaited.sheet.zealotDiscard.confirm');
     body = (
-      <div className="flex flex-wrap gap-2" data-testid="awaited-sheet-hand">
+      <CardPickerGrid testId="awaited-sheet-hand">
         {awaited.hand.map((card, i) => (
-          <Choice
+          <CardPickerTile
             key={`zealot-${i}-${card}`}
+            cardId={card}
             selected={draft.discardIndex === i}
-            onPress={() => sheet.pickDiscard(i)}
+            onClick={() => sheet.pickDiscard(i)}
             testId={`awaited-card-${i}`}
-          >
-            {getCardName(card)}
-          </Choice>
+          />
         ))}
-      </div>
+      </CardPickerGrid>
     );
   } else if (awaited !== null && mode === 'libra-split' && awaited.kind === 'libra-split') {
     const piles = splitPiles(awaited.hand, draft.secondPile);
@@ -115,18 +109,17 @@ export function AwaitedResponseSheet({ controller }: AwaitedResponseSheetProps) 
     const second = new Set(draft.secondPile);
     body = (
       <>
-        <div className="flex flex-wrap gap-2" data-testid="awaited-sheet-hand">
+        <CardPickerGrid testId="awaited-sheet-hand">
           {awaited.hand.map((card, i) => (
-            <Choice
+            <CardPickerTile
               key={`split-${i}-${card}`}
+              cardId={card}
               selected={second.has(i)}
-              onPress={() => sheet.toggleSecondPile(i)}
+              onClick={() => sheet.toggleSecondPile(i)}
               testId={`awaited-card-${i}`}
-            >
-              {getCardName(card)}
-            </Choice>
+            />
           ))}
-        </div>
+        </CardPickerGrid>
         <div className="grid grid-cols-2 gap-2">
           <Pile
             title={t('awaited.sheet.libraSplit.pile', { n: 1, count: piles.pile1.length })}
@@ -246,18 +239,17 @@ export function AwaitedResponseSheet({ controller }: AwaitedResponseSheetProps) 
     });
     confirmLabel = t('awaited.sheet.levyGive.confirm');
     body = (
-      <div className="flex flex-wrap gap-2" data-testid="awaited-sheet-hand">
+      <CardPickerGrid testId="awaited-sheet-hand">
         {awaited.hand.map((card, i) => (
-          <Choice
+          <CardPickerTile
             key={`give-${i}-${card}`}
+            cardId={card}
             selected={draft.giveIndex === i}
-            onPress={() => sheet.pickGive(i)}
+            onClick={() => sheet.pickGive(i)}
             testId={`awaited-card-${i}`}
-          >
-            {getCardName(card)}
-          </Choice>
+          />
         ))}
-      </div>
+      </CardPickerGrid>
     );
   } else if (
     (mode === 'darwin-return' && awaited?.kind === 'darwin') ||
@@ -277,26 +269,22 @@ export function AwaitedResponseSheet({ controller }: AwaitedResponseSheetProps) 
       : t('awaited.sheet.darwinReturn.confirm');
     body = (
       <>
-        <div className="flex flex-wrap gap-2" data-testid="awaited-sheet-hand">
+        <CardPickerGrid testId="awaited-sheet-hand">
           {awaited.hand.map((card, i) => {
             const order = draft.returnPicks.indexOf(i);
             return (
-              <Choice
+              <CardPickerTile
                 key={`return-${i}-${card}`}
+                cardId={card}
                 selected={order >= 0}
-                onPress={() => sheet.toggleReturn(i)}
+                orderBadge={handover ? undefined : order + 1}
+                orderBadgeTestId={`awaited-order-${i}`}
+                onClick={() => sheet.toggleReturn(i)}
                 testId={`awaited-card-${i}`}
-              >
-                {!handover && order >= 0 && (
-                  <span className="font-mono text-[11px]" data-testid={`awaited-order-${i}`}>
-                    {order + 1}
-                  </span>
-                )}
-                {getCardName(card)}
-              </Choice>
+              />
             );
           })}
-        </div>
+        </CardPickerGrid>
         <p className="text-[12px] text-dim" data-testid="awaited-return-progress">
           {t('awaited.sheet.darwinReturn.progress', {
             count: draft.returnPicks.length,
@@ -314,22 +302,18 @@ export function AwaitedResponseSheet({ controller }: AwaitedResponseSheetProps) 
     });
     confirmLabel = t('awaited.sheet.athenaPick.confirm');
     body = (
-      <div
-        className="flex max-h-64 flex-wrap gap-2 overflow-y-auto"
-        data-testid="awaited-sheet-discard"
-      >
+      <CardPickerGrid testId="awaited-sheet-discard">
         {groups.map(({ card, count }) => (
-          <Choice
+          <CardPickerTile
             key={`discard-${card}`}
+            cardId={card}
+            count={count}
             selected={draft.athenaCard === card}
-            onPress={() => sheet.pickAthenaCard(card)}
+            onClick={() => sheet.pickAthenaCard(card)}
             testId={`awaited-discard-${card}`}
-          >
-            {getCardName(card)}
-            {count > 1 && <span className="font-mono text-[11px]">×{count}</span>}
-          </Choice>
+          />
         ))}
-      </div>
+      </CardPickerGrid>
     );
   } else if (awaited !== null && mode === 'saturn-pick' && awaited.kind === 'saturn') {
     title = t('awaited.sheet.saturnPick.title');
@@ -339,18 +323,17 @@ export function AwaitedResponseSheet({ controller }: AwaitedResponseSheetProps) 
     });
     confirmLabel = t('awaited.sheet.saturnPick.confirm');
     body = (
-      <div className="flex flex-wrap gap-2" data-testid="awaited-sheet-hand">
+      <CardPickerGrid testId="awaited-sheet-hand">
         {awaited.matches.map((i) => (
-          <Choice
+          <CardPickerTile
             key={`saturn-${i}-${awaited.hand[i]}`}
+            cardId={awaited.hand[i]!}
             selected={draft.saturnIndex === i}
-            onPress={() => sheet.pickSaturn(i)}
+            onClick={() => sheet.pickSaturn(i)}
             testId={`awaited-card-${i}`}
-          >
-            {getCardName(awaited.hand[i]!)}
-          </Choice>
+          />
         ))}
-      </div>
+      </CardPickerGrid>
     );
   } else if (
     mode === 'nightmare-params' &&

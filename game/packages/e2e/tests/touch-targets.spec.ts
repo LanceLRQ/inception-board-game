@@ -444,6 +444,14 @@ test.describe('触控目标 · 390×844', () => {
   }
 });
 
+test('宽屏粗指针设备的复活弹层仍保留触控目标尺寸', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 900 });
+  await openScene(page, '/game/debug?dead=1');
+  await page.getByTestId('dock-entry-revive-self').click();
+  await expect(page.getByTestId('revive-dialog')).toBeVisible();
+  await expectTouchClean(page, '宽屏复活弹层');
+});
+
 test.describe('触控目标 · 平板竖屏 768×1024', () => {
   test.use({ viewport: { width: 768, height: 1024 } });
 

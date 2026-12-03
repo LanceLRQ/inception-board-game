@@ -7,6 +7,7 @@ import { Check } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { getCardName } from '../../lib/cards';
 import { CardDetailModal } from '../CardDetailModal';
+import { CardPickerTile } from '../CardPickerTile';
 import { MasterNightmareDecisionDialog } from '../MasterNightmareDecisionDialog';
 import { MasterPeekBribeDialog } from '../MasterPeekBribeDialog';
 import { ShooterLayerPickerDialog } from '../ShooterLayerPickerDialog';
@@ -103,38 +104,31 @@ export function MatchDialogs({ controller }: MatchDialogsProps) {
               </button>
             )}
             {decree.applicable ? (
-              <div
-                className="mb-2 flex flex-wrap items-center gap-2 text-[11px]"
-                data-testid="decree-picker"
-              >
-                <span className="text-muted-foreground">
+              <div className="mb-2 space-y-2 text-[11px]" data-testid="decree-picker">
+                <p className="text-muted-foreground">
                   {t('localMatch.decreeLabel', { defaultValue: '附加死亡宣言：' })}
-                </span>
-                {decree.options.map((c) => (
-                  <button
-                    key={`decree-${c}`}
-                    type="button"
-                    onClick={() => decree.toggle(c)}
-                    className={cn(
-                      'rounded-full border px-2 py-0.5',
-                      decree.selected === c
-                        ? 'border-acc bg-acc/30 text-acc-bright'
-                        : 'border-border bg-card hover:border-acc/60',
-                    )}
-                    data-testid={`decree-${c}`}
-                  >
-                    {getCardName(c)}
-                  </button>
-                ))}
-                {decree.selected && (
-                  <button
-                    type="button"
-                    onClick={() => decree.clear()}
-                    className="rounded-full border border-muted px-2 py-0.5 text-muted-foreground"
-                  >
-                    {t('localMatch.decreeClear', { defaultValue: '取消宣言' })}
-                  </button>
-                )}
+                </p>
+                <div className="flex flex-wrap items-end gap-2">
+                  {decree.options.map((c) => (
+                    <CardPickerTile
+                      key={`decree-${c}`}
+                      cardId={c}
+                      compact
+                      selected={decree.selected === c}
+                      onClick={() => decree.toggle(c)}
+                      testId={`decree-${c}`}
+                    />
+                  ))}
+                  {decree.selected && (
+                    <button
+                      type="button"
+                      onClick={() => decree.clear()}
+                      className="rounded-full border border-muted px-2 py-0.5 text-muted-foreground"
+                    >
+                      {t('localMatch.decreeClear', { defaultValue: '取消宣言' })}
+                    </button>
+                  )}
+                </div>
               </div>
             ) : null}
           </>

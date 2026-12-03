@@ -12,7 +12,9 @@ import {
   type VaultDecisionDraft,
   type VaultDecisionState,
 } from '../MasterNightmareDecisionBanner/logic.js';
-import { getCardName } from '../../lib/cards';
+import { getCardImageUrl } from '../../lib/cardImages';
+import { getCardMeta } from '../../lib/cards';
+import { CardArt } from '../CardArt';
 import { NightmareParamsForm } from '../NightmareParamsForm';
 import { Dialog, DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 
@@ -58,15 +60,29 @@ function VaultDecisionBody({ state, openerName, nicknameOf, makeMove }: BodyProp
     if (cmd) void makeMove(cmd.move, cmd.args);
   };
 
-  const nightmareName = state.nightmareId ? getCardName(state.nightmareId) : null;
+  const nightmare = state.nightmareId ? getCardMeta(state.nightmareId) : undefined;
+  const nightmareName = nightmare?.name ?? state.nightmareId;
   const discardLabel = state.hasNightmare ? '弃掉梦魇（不发动）' : '不派发';
 
   return (
     <div className="space-y-3">
-      {nightmareName && (
-        <p className="text-xs text-muted-foreground" data-testid="vault-decision-nightmare">
-          该层梦魇：{nightmareName}
-        </p>
+      {state.nightmareId && (
+        <div
+          className="flex items-center gap-3 rounded-lg border border-line bg-panel-2/50 p-2"
+          data-testid="vault-decision-nightmare"
+        >
+          <CardArt
+            src={getCardImageUrl(state.nightmareId)}
+            className="aspect-[745/1040] w-12 shrink-0 rounded-sm border border-line bg-panel-2"
+            fallback={false}
+          />
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs font-semibold">该层梦魇：{nightmareName}</p>
+            {nightmare?.category === 'nightmare' && (
+              <p className="text-xs text-muted-foreground">{nightmare.description}</p>
+            )}
+          </div>
+        </div>
       )}
 
       <div className="space-y-1.5">

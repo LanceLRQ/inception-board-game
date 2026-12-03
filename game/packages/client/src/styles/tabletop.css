@@ -1444,6 +1444,90 @@ body:has(.ms-tabletop-runtime) [role='dialog'] {
 body:has(.ms-tabletop-runtime) [role='dialog'] button {
   min-height: 44px;
 }
+.tabletop-card-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  align-content: start;
+  gap: 10px;
+  max-block-size: min(18rem, 42dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 5px;
+}
+@media (max-width: 639px) {
+  .tabletop-card-picker-grid {
+    grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  }
+}
+.tabletop-tour-dialog .tabletop-card-picker-grid {
+  max-block-size: none;
+  overflow: visible;
+}
+.tabletop-card-picker-tile {
+  --card-picker-tone: var(--ms-accb);
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 64px;
+  border-color: var(--ms-line2);
+  background: var(--ms-panel2);
+}
+.tabletop-card-picker-tile[data-compact='true'] {
+  inline-size: 64px;
+  flex-shrink: 0;
+}
+.tabletop-card-picker-tile[data-tone='ok'] {
+  --card-picker-tone: var(--ms-ok);
+}
+.tabletop-card-picker-tile:enabled {
+  cursor: pointer;
+}
+.tabletop-card-picker-tile:enabled:hover,
+.tabletop-card-picker-tile[aria-pressed='true'] {
+  border-color: var(--card-picker-tone);
+}
+.tabletop-card-picker-tile[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 1px var(--card-picker-tone),
+    0 0 8px color-mix(in srgb, var(--card-picker-tone) 40%, transparent);
+}
+.tabletop-card-picker-tile:focus-visible {
+  outline: 2px solid var(--card-picker-tone);
+  outline-offset: 2px;
+}
+.tabletop-card-picker-caption {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  padding: 14px 4px 5px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 84%) 14px, rgb(0 0 0 / 95%));
+  color: white;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.tabletop-card-picker-badge {
+  position: absolute;
+  inset-block-start: 4px;
+  display: grid;
+  place-items: center;
+  min-inline-size: 20px;
+  min-block-size: 20px;
+  border-radius: 4px;
+  padding-inline: 3px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.tabletop-card-picker-badge[data-badge='count'] {
+  inset-inline-start: 4px;
+  background: rgb(0 0 0 / 84%);
+  color: white;
+}
+.tabletop-card-picker-badge[data-badge='selection'] {
+  inset-inline-end: 4px;
+  background: var(--card-picker-tone);
+  color: var(--ms-bg);
+}
 .tabletop-dialog-header {
   display: flex;
   justify-content: space-between;

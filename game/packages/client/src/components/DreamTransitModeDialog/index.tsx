@@ -3,6 +3,7 @@
 // 规则：该牌同时视为【SHOOT】及【梦境穿梭剂】；使用时由使用者选择一种效果结算
 
 import { Shuffle } from 'lucide-react';
+import { CardPickerTile } from '../CardPickerTile';
 import {
   Dialog,
   DialogBody,
@@ -41,23 +42,19 @@ export function DreamTransitModeDialog({ open, onChoose, onCancel }: DreamTransi
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <div className="flex flex-wrap items-center justify-center gap-3 py-2">
-          <button
-            type="button"
+        <div className="mx-auto grid max-w-64 grid-cols-2 gap-3 py-2">
+          <CardPickerTile
+            cardId="action_shoot"
+            label="以 SHOOT 结算"
             onClick={() => onChoose('shoot')}
-            className="min-w-[120px] rounded-md border border-acc bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-acc-bright"
-            data-testid="dream-mode-shoot"
-          >
-            以 SHOOT 结算
-          </button>
-          <button
-            type="button"
+            testId="dream-mode-shoot"
+          />
+          <CardPickerTile
+            cardId="action_dream_transit"
+            label="以 穿梭剂 结算"
             onClick={() => onChoose('transit')}
-            className="min-w-[120px] rounded-md border border-acc bg-acc-soft px-4 py-2 text-sm font-medium text-acc-bright hover:bg-acc/30"
-            data-testid="dream-mode-transit"
-          >
-            以 穿梭剂 结算
-          </button>
+            testId="dream-mode-transit"
+          />
         </div>
       </DialogBody>
       <DialogFooter>
