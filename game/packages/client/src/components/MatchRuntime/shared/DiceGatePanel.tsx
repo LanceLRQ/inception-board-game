@@ -21,6 +21,9 @@ import {
   diceSecondsLeft,
 } from '../model/diceGate';
 
+const PARTICIPANT_TIMING = { rollSeconds: 0.85, autoCloseMs: 2600 };
+const OBSERVER_TIMING = { rollSeconds: 0.55, autoCloseMs: 1600 };
+
 /** 剩余秒数：联机读服务端截止时间，本地从看到闸门起算，固定场景没有 */
 function useDiceSeconds(controller: MatchController, gateId: number | null): number | null {
   const local = controller.kind === 'local' && gateId !== null;
@@ -55,10 +58,19 @@ function DicePresentation({ controller }: { controller: MatchController }) {
   );
   const [sentFor, setSentFor] = useState<number | null>(null);
   const reducedMotion = useReducedMotionConfig() === true;
-  const rollSeconds = reducedMotion ? 0 : 0.85;
   const result = latestResult?.id !== closedResult ? latestResult : null;
   const gate = result ? null : pending;
   const current = result ?? gate;
+  const participant =
+    !!viewerSeat &&
+    !!current &&
+    (viewerSeat === current.by ||
+      viewerSeat === current.target ||
+      !!gate?.rollers.some((roller) => roller.mine) ||
+      !!result?.rolls.some((row) => row.player === viewerSeat));
+  const timing = participant ? PARTICIPANT_TIMING : OBSERVER_TIMING;
+  const rollSeconds = reducedMotion ? 0 : timing.rollSeconds;
+  const { autoCloseMs } = timing;
   const resultId = result?.id;
   const [settledId, setSettledId] = useState<number>();
   const startedId = useRef<number>(undefined);
@@ -85,18 +97,12 @@ function DicePresentation({ controller }: { controller: MatchController }) {
       soundedId.current = resultId;
       play('dice-land');
     }
-    const timer = window.setTimeout(() => setClosedResult(resultId), 2800);
+    const timer = window.setTimeout(() => setClosedResult(resultId), autoCloseMs);
     return () => window.clearTimeout(timer);
-  }, [resultId, settled, play]);
+  }, [resultId, settled, autoCloseMs, play]);
   if (!current) return null;
 
   const name = (id: string) => (id === viewerSeat ? t('fx.you') : controller.nicknameOf(id));
-  const participant =
-    !!viewerSeat &&
-    (viewerSeat === current.by ||
-      viewerSeat === current.target ||
-      !!gate?.rollers.some((roller) => roller.mine) ||
-      !!result?.rolls.some((row) => row.player === viewerSeat));
   if (gate && (gate.id === closedGate || controller.winner)) {
     return participant && !controller.winner ? (
       <button
@@ -170,7 +176,7 @@ function DicePresentation({ controller }: { controller: MatchController }) {
                       <Die3D
                         key={`${result.id}:${row.player}:${i}`}
                         value={value}
-                        size={participant ? 64 : 32}
+                        size={participant ? 64 : 28}
                         seconds={settled ? 0 : rollSeconds}
                       />
                     ))}
@@ -255,8 +261,17 @@ function DicePresentation({ controller }: { controller: MatchController }) {
     <section
       className="tabletop-dice-dialog tabletop-dice-observer"
       data-testid="dice-gate"
+      data-role="observer"
       aria-label={t('diceGate.aria')}
     >
+      {result && settled && (
+        <i
+          key={result.id}
+          className="tabletop-dice-timer"
+          style={{ animationDuration: `${autoCloseMs}ms` }}
+          aria-hidden
+        />
+      )}
       {content}
     </section>
   );

@@ -36,10 +36,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function dicePanel(id?: number, reduced = false, dice = [2, 6]) {
+function dicePanel(id?: number, reduced = false, dice = [2, 6], viewerSeat = '0') {
   const controller = {
     kind: 'fixture',
-    viewerSeat: '0',
+    viewerSeat,
     nicknameOf: (seat: string) => seat,
     view: {
       matchId: 'match',
@@ -49,6 +49,8 @@ function dicePanel(id?: number, reduced = false, dice = [2, 6]) {
           : {
               id,
               purpose: 'shoot',
+              by: '1',
+              target: '0',
               rolls: [{ player: '0', dice }],
               settlement: { kind: 'shoot', settledRoll: 4, outcome: 'move' },
             },
@@ -70,11 +72,12 @@ const diceDialog = () => document.querySelector('[data-testid="dice-gate"]');
 const points = () => diceDialog()?.querySelector('strong')?.textContent;
 
 describe('掷骰揭点与音效', () => {
-  it('滚动 850 毫秒后揭点和判定，读取最新静音偏好，落定满 2.8 秒收起', () => {
+  it('参与者在对话框中滚动 850 毫秒后揭点，落定满 2600 毫秒收起', () => {
     vi.useFakeTimers();
     const sound = play();
     render(dicePanel());
     render(dicePanel(1));
+    expect(diceDialog()?.getAttribute('role')).toBe('dialog');
     expect(sound.mock.calls).toEqual([['dice-start', { muted: false, volume: 0.7 }]]);
     expect(points()).toBeUndefined();
     expect(diceDialog()?.textContent).toContain('掷骰中…');
@@ -87,8 +90,9 @@ describe('掷骰揭点与音效', () => {
     advance(1);
     expect(points()).toBe('2、6 点');
     expect(diceDialog()?.querySelector('[data-tone="hit"]')?.textContent).toContain('命中');
+    expect(diceDialog()?.querySelector('.tabletop-dice-timer')).toBeNull();
     expect(sound.mock.calls[1]).toEqual(['dice-land', { muted: true, volume: 0.25 }]);
-    advance(2799);
+    advance(2599);
     expect(points()).toBe('2、6 点');
     advance(1);
     expect(diceDialog()).toBeNull();
@@ -105,9 +109,39 @@ describe('掷骰揭点与音效', () => {
     render(dicePanel(7));
     expect(points()).toBe('2、6 点');
     expect(sound.mock.calls.map(([key]) => key)).toEqual(['dice-land']);
-    advance(2799);
+    advance(2599);
     expect(points()).toBe('2、6 点');
     advance(1);
+    expect(diceDialog()).toBeNull();
+  });
+
+  it('旁观者滚动 550 毫秒后揭点并显示进度条，落定满 1600 毫秒收起', () => {
+    vi.useFakeTimers();
+    play();
+    render(dicePanel(1, false, [4], '3'));
+    advance(549);
+    expect(points()).toBeUndefined();
+    expect(diceDialog()?.querySelector('.tabletop-dice-timer')).toBeNull();
+
+    advance(1);
+    expect(points()).toBe('4 点');
+    expect(diceDialog()?.getAttribute('data-role')).toBe('observer');
+    expect(diceDialog()?.matches('[role="dialog"]')).toBe(false);
+    const timer = diceDialog()?.querySelector<HTMLElement>('.tabletop-dice-timer');
+    expect(timer?.style.animationDuration).toBe('1600ms');
+    advance(1599);
+    expect(points()).toBe('4 点');
+    advance(1);
+    expect(diceDialog()).toBeNull();
+  });
+
+  it('减少动效时旁观者立即揭点，点击关闭立即收起', () => {
+    vi.useFakeTimers();
+    play();
+    render(dicePanel(1, true, [4], '3'));
+    expect(points()).toBe('4 点');
+    expect(diceDialog()?.querySelector('.tabletop-dice-timer')).not.toBeNull();
+    act(() => diceDialog()?.querySelector<HTMLButtonElement>('header button')?.click());
     expect(diceDialog()).toBeNull();
   });
 
@@ -202,7 +236,7 @@ describe('掷骰揭点与音效', () => {
     );
     advance(850);
     expect(diceDialog()?.textContent).toContain('心锁 2 → 0');
-    advance(2800);
+    advance(2600);
     expect(diceDialog()?.textContent).toContain('海啸');
   });
 });
