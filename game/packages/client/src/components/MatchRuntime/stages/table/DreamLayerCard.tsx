@@ -39,6 +39,7 @@ export function OccupantChip({
       characterId={occupant.characterId}
       highlighted={occupant.isSelf || occupant.isCurrent}
       current={occupant.isCurrent}
+      master={occupant.isMaster}
       size={size}
       className="tabletop-occupant"
       testId={`occupant-${occupant.id}`}
@@ -87,7 +88,9 @@ export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCa
   const overflow = row.occupants.length > MATCH_MAX_PLAYERS;
   const occupants = overflow
     ? [...row.occupants].sort(
-        (a, b) => Number(b.isSelf || b.isCurrent) - Number(a.isSelf || a.isCurrent),
+        (a, b) =>
+          Number(b.isSelf || b.isCurrent || b.isMaster) -
+          Number(a.isSelf || a.isCurrent || a.isMaster),
       )
     : row.occupants;
   const visibleCount = overflow ? MATCH_MAX_PLAYERS - 1 : occupants.length;

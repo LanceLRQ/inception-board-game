@@ -114,6 +114,7 @@ describe('梦境层的占位者', () => {
     name: `玩家 ${i}`,
     isSelf: i === 10,
     isCurrent: i === 11,
+    isMaster: i === 9,
     characterId: null,
     characterName: null,
   }));
@@ -125,15 +126,34 @@ describe('梦境层的占位者', () => {
     expect(byId('occupant-11').hasAttribute('data-current')).toBe(true);
   });
 
-  it('超出头像容量时保留本人和行动者，并提供完整名单', () => {
+  it('超出头像容量时保留梦主、本人和行动者，并提供完整名单', () => {
     render({ ...row, occupants });
     expect(byId('occupant-10')).not.toBeNull();
     expect(byId('occupant-11')).not.toBeNull();
+    expect(byId('occupant-9')?.dataset.master).toBe('true');
+    expect(byId('occupant-9').querySelector('.player-avatar-master svg')).not.toBeNull();
+    expect(byId('occupant-11').hasAttribute('data-master')).toBe(false);
     const overflow = layer().querySelector('.tabletop-occupant-overflow');
     expect(overflow?.textContent).toBe('+3');
     const names = occupants.map((occupant) => occupant.name).join('、');
     expect(overflow?.getAttribute('aria-label')).toContain(names);
     expect(overflow?.getAttribute('title')).toContain(names);
+  });
+
+  it('梦主行动时头像同时显示皇冠和圆点，Tooltip 按顺序注明身份和行动状态', async () => {
+    render({
+      ...row,
+      occupants: [
+        { ...occupants[9]!, isCurrent: true, characterId: 'dm_midsummer', characterName: '盛夏' },
+      ],
+    });
+    const avatar = byId('occupant-9');
+    expect(avatar.querySelector('.player-avatar-master')).not.toBeNull();
+    expect(avatar.querySelector('.player-avatar-dot')).not.toBeNull();
+    await act(() => avatar.focus());
+    expect(document.querySelector('[data-slot="tooltip-content"][data-open]')?.textContent).toBe(
+      '玩家 9 · 盛夏 · 梦主 · 行动中',
+    );
   });
 });
 

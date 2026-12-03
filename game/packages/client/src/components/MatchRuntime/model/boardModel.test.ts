@@ -47,6 +47,14 @@ describe('buildBoardLayers', () => {
     expect(all.find((o) => o.isSelf)?.id).toBe(state.viewerID);
   });
 
+  it('只将梦主座位的占位者标为梦主', () => {
+    const { state, G } = stageOf('thief');
+    const rows = buildBoardLayers(state, G.layers, G.pendingUnlock);
+    const occupants = rows.flatMap((r) => r.occupants);
+    expect(occupants.filter((o) => o.isMaster).map((o) => o.id)).toEqual([G.dreamMasterID]);
+    expect(occupants.find((o) => o.isSelf)?.isMaster).toBe(false);
+  });
+
   it('盗梦者看不到未翻开的梦魇，梦主能看到', () => {
     const t = stageOf('thief');
     const m = stageOf('master');

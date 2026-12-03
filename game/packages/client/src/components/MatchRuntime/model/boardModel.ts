@@ -33,6 +33,7 @@ export interface BoardOccupant {
   readonly name: string;
   readonly isSelf: boolean;
   readonly isCurrent: boolean;
+  readonly isMaster: boolean;
   /** 已翻开（或本人 / 梦主）的角色牌；其余为 null，不显示角色名 */
   readonly characterId: string | null;
   readonly characterName: string | null;
@@ -127,6 +128,7 @@ export function buildBoardLayers(
           name: p.nickname,
           isSelf,
           isCurrent: id === state.currentPlayerID,
+          isMaster: id === state.dreamMasterID,
           characterId,
           characterName: characterId ? (getCharacterSkillSummary(characterId)?.name ?? null) : null,
         },

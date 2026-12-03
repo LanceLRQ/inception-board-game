@@ -1290,15 +1290,22 @@
     "seeDetail": "View {{name}}'s character",
     "awaited": "Responding"
   },
+  "playerAvatar": {
+    "master": "Master"
+  },
   "desktop": {
     "seat": {
       "hiddenName": "?",
       "current": "ACTING",
       "self": "You",
       "lost": "LOST",
-      "master": "MASTER",
+      "master": "Master",
       "unrevealed": "HIDDEN",
       "worldView": "World view: {{names}}"
+    },
+    "world": {
+      "title": "World View",
+      "master": "Master: {{name}}"
     },
     "reference": {
       "identity": "My Identity",

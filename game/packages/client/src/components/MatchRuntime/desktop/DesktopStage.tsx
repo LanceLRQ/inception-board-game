@@ -1,7 +1,7 @@
 import { PlayerAvatar } from '../../PlayerIdentity/PlayerAvatar';
 import { PlayerName } from '../../PlayerIdentity/PlayerName';
 import { useMemo, type ReactNode } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Crown } from 'lucide-react';
 import type { MatchController } from '../controllerTypes';
 import type { BoardModel } from '../model/boardModel';
 import type { StageState } from '../model/stageState';
@@ -49,6 +49,7 @@ export function DesktopStage({
       (a, b) => state.playerOrder.indexOf(a.id) - state.playerOrder.indexOf(b.id),
     );
   }, [state, controller.stage, controller.view]);
+  const masterSeat = seats.find((seat) => seat.isMaster);
   const world = currentWorldView(state);
   const { t } = useTranslation();
   const { previewItem } = useHandSelection();
@@ -84,12 +85,22 @@ export function DesktopStage({
                 characterId={seat.characterId}
                 highlighted={seat.isViewer || seat.isCurrent}
                 current={seat.isCurrent}
+                master={seat.isMaster}
                 testId={`player-avatar-${seat.id}`}
                 onOpenCard={controller.preview.open}
               />
               <div>
                 <b>
                   <PlayerName name={seat.nickname} characterId={seat.characterId} />
+                  {seat.isMaster && (
+                    <span
+                      className="tabletop-master-badge"
+                      data-testid={`player-master-badge-${seat.id}`}
+                    >
+                      <Crown size={11} aria-hidden />
+                      {t('desktop.seat.master')}
+                    </span>
+                  )}
                   {seat.isViewer && (
                     <span className="tabletop-self-badge">{t('desktop.seat.self')}</span>
                   )}
@@ -113,7 +124,14 @@ export function DesktopStage({
           ))}
         </div>
         <div className="tabletop-world">
-          <span>本局世界观</span>
+          <div className="tabletop-world-heading">
+            <span>{t('desktop.world.title')}</span>
+            {masterSeat && (
+              <span className="tabletop-world-master">
+                {t('desktop.world.master', { name: masterSeat.nickname })}
+              </span>
+            )}
+          </div>
           {world && (
             <div>
               <strong>{world.name}</strong>

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Crown } from 'lucide-react';
 import type { MatchController } from '../controllerTypes';
 import type { StageState } from '../model/stageState';
 import { buildSeatViews, currentWorldView } from '../model/seatModel';
@@ -17,6 +19,7 @@ export function MobileTableInfo({
   controller: MatchController;
   state: StageState;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const world = currentWorldView(state);
   const seats = buildSeatViews(
@@ -39,6 +42,7 @@ export function MobileTableInfo({
                 characterId={seat.characterId}
                 highlighted={seat.isViewer || seat.isCurrent}
                 current={seat.isCurrent}
+                master={seat.isMaster}
                 onOpenCard={(id) => {
                   setOpen(false);
                   controller.preview.open(id);
@@ -47,9 +51,20 @@ export function MobileTableInfo({
               <div>
                 <strong>
                   <PlayerName name={seat.nickname} characterId={seat.characterId} />
+                  {seat.isMaster && (
+                    <span className="tabletop-master-badge">
+                      <Crown size={11} aria-hidden />
+                      {t('desktop.seat.master')}
+                    </span>
+                  )}
+                  {seat.isViewer && (
+                    <span className="tabletop-self-badge">{t('desktop.seat.self')}</span>
+                  )}
                 </strong>
                 <p className="tabletop-player-status">
-                  {seat.isCurrent && <span className="tabletop-turn-label">行动中</span>}
+                  {seat.isCurrent && (
+                    <span className="tabletop-turn-label">{t('desktop.seat.current')}</span>
+                  )}
                   <span>{seat.isLost ? '迷失层' : `${seat.layer} 层`}</span>
                   <span>手牌 {seat.handCount}</span>
                   {seat.isAwaited && <span>应答中</span>}

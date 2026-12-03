@@ -181,6 +181,24 @@ describe('对局上下文', () => {
     expect(badges[0]?.closest('[data-self="true"]')).toBe(byId(`player-seat-${source.seat}`));
   });
 
+  it.each([
+    ['zh-CN', '梦主', '梦主：'],
+    ['en', 'Master', 'Master: '],
+  ])('桌面玩家列表和世界观标明梦主（%s）', async (language, label, prefix) => {
+    await i18n.changeLanguage(language);
+    const { dreamMasterID, players } = source.view!.G as MatchView;
+    render();
+
+    const badge = byId(`player-master-badge-${dreamMasterID}`);
+    expect(badge?.textContent).toBe(label);
+    expect(badge?.closest('.tabletop-player')).toBe(byId(`player-seat-${dreamMasterID}`));
+    expect(document.querySelectorAll('.tabletop-master-badge')).toHaveLength(1);
+    expect(byId(`player-avatar-${dreamMasterID}`)?.dataset.master).toBe('true');
+    expect(document.querySelector('.tabletop-world')?.textContent).toContain(
+      `${prefix}${players[dreamMasterID]!.nickname}`,
+    );
+  });
+
   it('完整历史按回合倒序展示，每回合把阶段变化合在一行', async () => {
     render();
     const specs = [
@@ -239,5 +257,29 @@ describe('对局上下文', () => {
     expect(buttonIn(byId('hand-dock')!, '游戏教程说明书')).toBeUndefined();
     await act(() => guide!.click());
     expect(byId('game-guide')?.querySelector('h2')?.textContent).toBe('游戏教程说明书');
+  });
+
+  it('手机同桌弹窗按语言标明梦主、本人和行动者', async () => {
+    await i18n.changeLanguage('en');
+    const view = source.view!;
+    const { dreamMasterID, players } = view.G as MatchView;
+    render(
+      { ...source, view: { ...view, ctx: { ...view.ctx, currentPlayer: dreamMasterID } } },
+      true,
+    );
+    await act(() => buttonIn(document, '同桌与世界观')!.click());
+
+    const dialog = byId('mobile-table-info')!;
+    const master = dialog.querySelectorAll('.tabletop-master-badge');
+    const self = dialog.querySelectorAll('.tabletop-self-badge');
+    expect(master).toHaveLength(1);
+    expect(self).toHaveLength(1);
+    expect(master[0]?.textContent).toBe('Master');
+    expect(self[0]?.textContent).toBe('You');
+    expect(master[0]?.closest('strong')?.textContent).toContain(players[dreamMasterID]!.nickname);
+    expect(self[0]?.closest('strong')?.textContent).toContain(players[source.seat!]!.nickname);
+    const masterRow = master[0]?.closest('.tabletop-mobile-seat-list > div');
+    expect(masterRow?.querySelector('.player-avatar')?.getAttribute('data-master')).toBe('true');
+    expect(masterRow?.querySelector('.tabletop-turn-label')?.textContent).toBe('ACTING');
   });
 });

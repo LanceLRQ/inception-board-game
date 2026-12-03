@@ -1,4 +1,6 @@
 import type { CSSProperties } from 'react';
+import { Crown } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { getCardImageUrl } from '../../lib/cardImages';
 import { CardArt } from '../CardArt';
 import { Tooltip, TooltipTrigger, TooltipContent } from '../ui/tooltip';
@@ -15,6 +17,7 @@ const PORTRAITS = new Set([
 interface PlayerAvatarProps extends PlayerNameProps {
   highlighted?: boolean;
   current?: boolean;
+  master?: boolean;
   size?: number;
   className?: string;
   testId?: string;
@@ -26,11 +29,13 @@ export function PlayerAvatar({
   characterId,
   highlighted = false,
   current = false,
+  master = false,
   size = 44,
   className = '',
   testId,
   onOpenCard,
 }: PlayerAvatarProps) {
+  const { t } = useTranslation();
   const cropped = !!characterId && PORTRAITS.has(characterId);
   return (
     <Tooltip>
@@ -39,6 +44,7 @@ export function PlayerAvatar({
         data-testid={testId}
         data-highlighted={highlighted || undefined}
         data-current={current || undefined}
+        data-master={master || undefined}
         style={{ '--avatar-size': `${size}px` } as CSSProperties}
         aria-label={`查看${name}角色`}
         disabled={!characterId || !onOpenCard}
@@ -63,10 +69,16 @@ export function PlayerAvatar({
           )}
         </span>
         {current && <i className="player-avatar-dot" aria-hidden />}
+        {master && (
+          <span className="player-avatar-master" aria-hidden>
+            <Crown size={Math.max(9, Math.round(size * 0.3))} />
+          </span>
+        )}
       </TooltipTrigger>
       <TooltipContent>
         <PlayerName name={name} characterId={characterId} />
-        {current ? ' · 行动中' : ''}
+        {master ? ` · ${t('playerAvatar.master')}` : ''}
+        {current ? ` · ${t('desktop.seat.current')}` : ''}
       </TooltipContent>
     </Tooltip>
   );

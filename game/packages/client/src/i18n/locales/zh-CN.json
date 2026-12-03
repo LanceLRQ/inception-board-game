@@ -1259,6 +1259,9 @@
     "seeDetail": "查看 {{name}} 的角色",
     "awaited": "应答中"
   },
+  "playerAvatar": {
+    "master": "梦主"
+  },
   "desktop": {
     "seat": {
       "hiddenName": "？",
@@ -1268,6 +1271,10 @@
       "master": "梦主",
       "unrevealed": "未翻露",
       "worldView": "世界观：{{names}}"
+    },
+    "world": {
+      "title": "本局世界观",
+      "master": "梦主：{{name}}"
     },
     "reference": {
       "identity": "我的身份",
