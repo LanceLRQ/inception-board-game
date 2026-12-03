@@ -216,11 +216,14 @@ function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
 }
 
-/** 完整状态（对局状态、回合信息、随机流状态、版本号）的哈希 */
+/** 对局状态、回合信息、随机流状态和版本号的哈希。骰子展示字段有独立的视图测试。 */
 export function hashMatchState(state: MatchState<SetupState>): string {
+  const dice = state.G.lastDiceRoll;
   return sha256(
     canonicalize({
-      G: state.G,
+      G: dice
+        ? { ...state.G, lastDiceRoll: { ...dice, rule: undefined, settlement: undefined } }
+        : state.G,
       ctx: state.ctx,
       rngState: state.rngState,
       stateID: state.stateID,

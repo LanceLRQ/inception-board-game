@@ -1,7 +1,7 @@
 // 掷骰弹层：引擎在掷骰之前停下等被点名的人报到。被点名且还没掷的人看到「掷骰」按钮，
 // 其他人看到等待进度（多人时「正在等待其他玩家 x/n」，已掷的打勾）。点数由引擎在全员报到后掷出，
 // 结果在本弹层内落定后揭示。到时限由服务端（本地对局由 Worker）代掷；固定场景不推进，不显示倒计时。
-// 两个布局共用，样式钩子类名：ms-response / ms-btn。
+// 参与者用聚焦弹层，旁观者用不抢焦点的轻量面板。
 
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotionConfig } from 'framer-motion';
@@ -13,7 +13,13 @@ import { Dialog } from '../../ui/dialog';
 import { Die3D } from '../../Die/Die3D';
 import type { MatchController } from '../controllerTypes';
 import { monotonicNow, useSecondClock } from '../deadline';
-import { diceGateModel, diceSecondsLeft } from '../model/diceGate';
+import {
+  diceConclusions,
+  diceFaceHint,
+  diceGateModel,
+  diceRuleHint,
+  diceSecondsLeft,
+} from '../model/diceGate';
 
 /** 剩余秒数：联机读服务端截止时间，本地从看到闸门起算，固定场景没有 */
 function useDiceSeconds(controller: MatchController, gateId: number | null): number | null {
@@ -39,18 +45,21 @@ export function DiceGatePanel({ controller }: { controller: MatchController }) {
 
 function DicePresentation({ controller }: { controller: MatchController }) {
   const { t } = useTranslation();
-  const gate = diceGateModel(controller.view, controller.viewerSeat || null);
-  const result = controller.view?.lastDiceRoll;
-  const seconds = useDiceSeconds(controller, gate?.id ?? null);
-  const key = gate ? `gate:${gate.id}` : result ? `result:${result.id}` : null;
-  const [closed, setClosed] = useState<string | null>(gate ? null : key);
-  const [review, setReview] = useState<string | null>(null);
+  const { viewerSeat } = controller;
+  const pending = diceGateModel(controller.view, viewerSeat || null);
+  const latestResult = controller.view?.lastDiceRoll;
+  const seconds = useDiceSeconds(controller, pending?.id ?? null);
+  const [closedGate, setClosedGate] = useState<number>();
+  const [closedResult, setClosedResult] = useState(
+    controller.kind === 'fixture' ? undefined : latestResult?.id,
+  );
   const [sentFor, setSentFor] = useState<number | null>(null);
   const reducedMotion = useReducedMotionConfig() === true;
   const rollSeconds = reducedMotion ? 0 : 0.85;
-  const open = key !== null && closed !== key && (!controller.winner || review === key);
-  const showingResult = open && gate === null;
-  const resultId = showingResult ? result?.id : undefined;
+  const result = latestResult?.id !== closedResult ? latestResult : null;
+  const gate = result ? null : pending;
+  const current = result ?? gate;
+  const resultId = result?.id;
   const [settledId, setSettledId] = useState<number>();
   const startedId = useRef<number>(undefined);
   const soundedId = useRef<number>(undefined);
@@ -76,125 +85,179 @@ function DicePresentation({ controller }: { controller: MatchController }) {
       soundedId.current = resultId;
       play('dice-land');
     }
-    const timer = window.setTimeout(() => setClosed(key), 2000);
+    const timer = window.setTimeout(() => setClosedResult(resultId), 2800);
     return () => window.clearTimeout(timer);
-  }, [resultId, settled, key, play]);
-  if (!key) return null;
-  const name = (id: string) =>
-    id === controller.viewerSeat ? t('fx.you') : controller.nicknameOf(id);
-  const sent = gate && sentFor === gate.id;
-  const current = gate ?? result!;
+  }, [resultId, settled, play]);
+  if (!current) return null;
+
+  const name = (id: string) => (id === viewerSeat ? t('fx.you') : controller.nicknameOf(id));
+  const participant =
+    !!viewerSeat &&
+    (viewerSeat === current.by ||
+      viewerSeat === current.target ||
+      !!gate?.rollers.some((roller) => roller.mine) ||
+      !!result?.rolls.some((row) => row.player === viewerSeat));
+  if (gate && (gate.id === closedGate || controller.winner)) {
+    return participant && !controller.winner ? (
+      <button
+        type="button"
+        className="tabletop-dice-resume"
+        onClick={() => setClosedGate(undefined)}
+      >
+        {t('diceGate.resume')}
+      </button>
+    ) : null;
+  }
+
+  const close = () => (result ? setClosedResult(result.id) : setClosedGate(gate?.id));
+  const sent = !!gate && sentFor === gate.id;
+  const rule = diceRuleHint(current.purpose, current.rule);
+  const faces = diceFaceHint(current.rule, t('diceGate.separator'));
+  const conclusions = result && settled ? diceConclusions(result) : [];
   const roll = async () => {
     if (!gate?.canRoll || sent) return;
     setSentFor(gate.id);
     const outcome = await controller.makeMove('rollDice', []);
     if (!outcome.ok) setSentFor(null);
   };
-  return (
+  const content = (
     <>
-      {!open && gate && (
-        <button
-          type="button"
-          className="tabletop-dice-resume"
-          onClick={() => {
-            setClosed(null);
-            setReview(key);
-          }}
-        >
-          继续掷骰
+      <header className="tabletop-dialog-header">
+        <span>{t(`diceGate.purpose.${current.purpose}`)}</span>
+        <button type="button" onClick={close}>
+          {t('diceGate.close')}
         </button>
-      )}
-      <Dialog
-        open={open}
-        onOpenChange={(open) => {
-          if (!open) setClosed(key);
-        }}
-        blocking={false}
-        showClose={false}
-        className="tabletop-dice-dialog"
-        data-testid="dice-gate"
-        aria-label={t('diceGate.aria')}
-      >
-        <header className="tabletop-dialog-header">
-          <span>掷骰 · {t(`diceGate.purpose.${current.purpose}`)}</span>
-          <button type="button" onClick={() => setClosed(key)}>
-            收起
-          </button>
-        </header>
+      </header>
+      {participant && (
         <h2>
-          {gate ? (sent ? '等待结果' : gate.canRoll ? '准备掷骰' : '等待其他玩家') : '掷骰结果'}
+          {t(
+            gate
+              ? gate.canRoll && !sent
+                ? 'diceGate.ready'
+                : 'diceGate.waitingTitle'
+              : 'diceGate.resultTitle',
+          )}
         </h2>
-        {current.by && (
-          <p className="tabletop-dice-description">
-            {current.target
-              ? t('diceGate.versus', { by: name(current.by), target: name(current.target) })
-              : t('diceGate.by', { by: name(current.by) })}
-          </p>
-        )}
+      )}
+      {current.by && (
+        <p className="tabletop-dice-description">
+          {current.target
+            ? t('diceGate.versus', { by: name(current.by), target: name(current.target) })
+            : t('diceGate.by', { by: name(current.by) })}
+        </p>
+      )}
+      {gate && (
+        <p className="tabletop-dice-rule">
+          {t(rule.key, rule.params)}
+          {faces && <small>{t(faces.key, faces.params)}</small>}
+        </p>
+      )}
+      {(participant || result) && (
         <div className="tabletop-dice-stage" data-rolling={sent || undefined}>
-          <div className="tabletop-dice-floor" />
-          {gate ? (
+          {participant && <div className="tabletop-dice-floor" />}
+          {gate && (
             <div className="tabletop-dice-preview" aria-hidden>
               <Die3D value={1} size={64} seconds={0} spin={0} />
             </div>
-          ) : (
+          )}
+          {result && (
             <div className="tabletop-dice-results">
-              {result!.rolls.map((row) => (
+              {result.rolls.map((row) => (
                 <div key={row.player}>
                   <span>{name(row.player)}</span>
                   <div aria-hidden>
                     {row.dice.map((value, i) => (
                       <Die3D
-                        key={`${result!.id}:${row.player}:${i}`}
+                        key={`${result.id}:${row.player}:${i}`}
                         value={value}
-                        size={64}
+                        size={participant ? 64 : 32}
                         seconds={settled ? 0 : rollSeconds}
                       />
                     ))}
                   </div>
-                  {settled && <strong>{row.dice.join('、')} 点</strong>}
+                  {settled && (
+                    <strong>
+                      {t('diceGate.points', { n: row.dice.join(t('diceGate.separator')) })}
+                    </strong>
+                  )}
                 </div>
               ))}
             </div>
           )}
         </div>
-        {gate && gate.rollers.length > 1 && (
-          <ul className="tabletop-dice-rollers" data-testid="dice-gate-rollers">
-            {gate.rollers.map((r) => (
-              <li key={r.id} data-rolled={r.rolled || undefined}>
-                {r.rolled ? <Check size={14} /> : <Hourglass size={14} />}
-                {name(r.id)}
+      )}
+      {gate && gate.rollers.length > 1 && (
+        <ul className="tabletop-dice-rollers" data-testid="dice-gate-rollers">
+          {gate.rollers.map((r) => (
+            <li key={r.id} data-rolled={r.rolled || undefined}>
+              {r.rolled ? <Check size={14} aria-hidden /> : <Hourglass size={14} aria-hidden />}
+              {name(r.id)}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="tabletop-dice-status" role="status">
+        {gate ? (
+          sent ? (
+            t('diceGate.sent')
+          ) : gate.canRoll ? null : (
+            t('diceGate.waiting', { done: gate.rolledCount, total: gate.rollers.length })
+          )
+        ) : settled ? (
+          <ul className="tabletop-dice-conclusions">
+            {conclusions.map(({ key, params, tone, player, die }) => (
+              <li key={player ?? die ?? key} data-tone={tone}>
+                {die && <small>{t('diceGate.die', { n: die })}</small>}
+                {t(key, { ...params, ...(player === undefined ? {} : { name: name(player) }) })}
               </li>
             ))}
           </ul>
+        ) : (
+          t('diceGate.rolling')
         )}
-        <p className="tabletop-dice-status" role="status">
-          {gate
-            ? sent
-              ? '已请求掷骰，等待引擎结算。'
-              : gate.canRoll
-                ? '准备好后点击掷骰'
-                : t('diceGate.waiting', { done: gate.rolledCount, total: gate.rollers.length })
-            : settled
-              ? '掷骰结束后 2 秒自动收起。'
-              : '掷骰中…'}
-        </p>
-        {seconds !== null && (
-          <p className="tabletop-dice-description">{t('diceGate.auto', { n: seconds })}</p>
-        )}
-        {gate?.canRoll && (
-          <button
-            type="button"
-            className="tabletop-primary"
-            data-testid="dice-roll-button"
-            disabled={!!sent}
-            onClick={() => void roll()}
-          >
-            <Dices size={18} />
-            {sent ? '等待结果…' : t('diceGate.roll')}
-          </button>
-        )}
-      </Dialog>
+      </div>
+      {settled && faces && (
+        <p className="tabletop-dice-description">{t(faces.key, faces.params)}</p>
+      )}
+      {gate && seconds !== null && (
+        <p className="tabletop-dice-description">{t('diceGate.auto', { n: seconds })}</p>
+      )}
+      {gate?.canRoll && (
+        <button
+          type="button"
+          className="tabletop-primary"
+          data-testid="dice-roll-button"
+          disabled={sent}
+          onClick={() => void roll()}
+        >
+          <Dices size={18} aria-hidden />
+          {t(sent ? 'diceGate.rollSent' : 'diceGate.roll')}
+        </button>
+      )}
     </>
+  );
+
+  return participant ? (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+      blocking={false}
+      showClose={false}
+      className="tabletop-dice-dialog"
+      data-testid="dice-gate"
+      aria-label={t('diceGate.aria')}
+    >
+      {content}
+    </Dialog>
+  ) : (
+    <section
+      className="tabletop-dice-dialog tabletop-dice-observer"
+      data-testid="dice-gate"
+      aria-label={t('diceGate.aria')}
+    >
+      {content}
+    </section>
   );
 }

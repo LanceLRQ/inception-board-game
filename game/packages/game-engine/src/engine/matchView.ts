@@ -26,7 +26,12 @@ import type { ResponseWindowState } from './abilities/response-chain.js';
 import type { ResponseWindowSourceType } from './abilities/types.js';
 import { getDiscardRequired, getEffectiveMaxUnlockPerTurn } from './limits.js';
 import type { MatchOutcome } from './outcome.js';
-import type { DicePurpose, LastDiceRoll } from '../moves/diceGate.js';
+import {
+  type DicePurpose,
+  type DiceRuleContext,
+  type LastDiceRoll,
+  diceRuleContext,
+} from '../moves/diceGate.js';
 
 /** 观察者：对局里的玩家，或旁观者（null） */
 export type Viewer = string | null;
@@ -266,6 +271,7 @@ export interface PendingDiceRollView {
   target: string | null;
   rollers: string[];
   rolled: string[];
+  rule?: DiceRuleContext;
 }
 
 /** 某个观察者能看到的对局状态。字段是白名单：这里没有的，观察者就看不到 */
@@ -681,6 +687,9 @@ function viewShootResponse(
 
 export function viewFor(G: SetupState, viewer: Viewer, options: MatchViewOptions): MatchView {
   const who = audienceOf(G, viewer, options);
+  const diceGate = G.pendingDiceRoll;
+  const pendingDiceRule = diceGate ? diceRuleContext(G, diceGate.resume) : undefined;
+  const lastDiceRule = G.lastDiceRoll?.rule;
   const pendingUnlock = G.pendingUnlock;
   const pendingGraft = G.pendingGraft;
   const pendingResonance = G.pendingResonance;
@@ -870,20 +879,33 @@ export function viewFor(G: SetupState, viewer: Viewer, options: MatchViewOptions
           cardId: G.pendingSaturnDecree.cardId,
         }
       : null,
-    pendingDiceRoll: G.pendingDiceRoll
+    pendingDiceRoll: diceGate
       ? {
-          id: G.pendingDiceRoll.id,
-          purpose: G.pendingDiceRoll.purpose,
-          by: G.pendingDiceRoll.by,
-          target: G.pendingDiceRoll.target,
-          rollers: G.pendingDiceRoll.rollers.slice(),
-          rolled: G.pendingDiceRoll.rolled.slice(),
+          id: diceGate.id,
+          purpose: diceGate.purpose,
+          by: diceGate.by,
+          target: diceGate.target,
+          rollers: diceGate.rollers.slice(),
+          rolled: diceGate.rolled.slice(),
+          ...(pendingDiceRule ? { rule: pendingDiceRule } : {}),
         }
       : null,
     lastDiceRoll: G.lastDiceRoll
       ? {
           ...G.lastDiceRoll,
           rolls: G.lastDiceRoll.rolls.map((r) => ({ player: r.player, dice: r.dice.slice() })),
+          ...(lastDiceRule?.kind === 'shoot'
+            ? {
+                rule: {
+                  ...lastDiceRule,
+                  deathFaces: lastDiceRule.deathFaces.slice(),
+                  moveFaces: lastDiceRule.moveFaces.slice(),
+                },
+              }
+            : lastDiceRule
+              ? { rule: { ...lastDiceRule } }
+              : {}),
+          ...(G.lastDiceRoll.settlement ? { settlement: { ...G.lastDiceRoll.settlement } } : {}),
         }
       : null,
 

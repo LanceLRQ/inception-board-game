@@ -2,11 +2,17 @@
 // 闸门的类型与开闸见 diceGate.ts；续接可能再开下一道闸门（双子·协同、殉道者 → 港口·海啸）。
 
 import { INVALID_MOVE } from '../engine/invalidMove.js';
-import { applyGeminiChoice } from '../engine/skills.js';
+import { applyFortressWorldRoll, applyGeminiChoice } from '../engine/skills.js';
 import type { SetupState } from '../setup.js';
 import { incrementMoveCounter } from '../stateOps.js';
 import type { BGIORandom, MoveCtx } from './common.js';
-import { type DiceResume, type PendingDiceRoll, recordingRandom } from './diceGate.js';
+import {
+  type DiceResume,
+  type DiceSettlement,
+  type PendingDiceRoll,
+  diceRuleContext,
+  recordingRandom,
+} from './diceGate.js';
 import { settleImperialShoot, settleVenusMirror } from './masterSkills.js';
 import { settleSpaceFall } from './nightmareEffects.js';
 import { settleTsunamiDice } from './settlement.js';
@@ -56,6 +62,45 @@ function settle(G: SetupState, gate: PendingDiceRoll, random: BGIORandom): Setup
   }
 }
 
+/** 从真实结算里提取用于展示的张数、锁值和候选骰。 */
+function diceSettlement(
+  before: SetupState,
+  after: SetupState,
+  resume: DiceResume,
+): DiceSettlement | undefined {
+  switch (resume.purpose) {
+    case 'sudger': {
+      const pick = after.pendingSudgerRolls;
+      if (!pick) return undefined;
+      return {
+        kind: 'sudger',
+        effectiveA: applyFortressWorldRoll(before, pick.targetPlayerID, pick.rollA),
+        effectiveB: applyFortressWorldRoll(before, pick.targetPlayerID, pick.rollB),
+      };
+    }
+    case 'pluto':
+    case 'joker':
+    case 'geminiChoice':
+      return {
+        kind: 'draw',
+        count:
+          after.players[resume.playerID]!.hand.length -
+          before.players[resume.playerID]!.hand.length,
+      };
+    case 'geminiSync':
+    case 'martyr': {
+      const layer = before.players[resume.playerID]!.currentLayer;
+      return {
+        kind: 'heartLock',
+        from: before.layers[layer]!.heartLockValue,
+        to: after.layers[layer]!.heartLockValue,
+      };
+    }
+    default:
+      return undefined;
+  }
+}
+
 /**
  * 全员报到后：清掉闸门、掷骰并续接，记下这次的点数（公开）。
  * 续接里若又开了下一道闸门，它的编号接在这次之后。
@@ -64,6 +109,7 @@ export function settleDiceGate(G: SetupState, random: BGIORandom): SetupState {
   const gate = G.pendingDiceRoll;
   if (!gate) return G;
   const recorder = recordingRandom(random, diceOwner(G, gate));
+  const rule = diceRuleContext(G, gate.resume);
   const base: SetupState = {
     ...G,
     pendingDiceRoll: null,
@@ -73,12 +119,18 @@ export function settleDiceGate(G: SetupState, random: BGIORandom): SetupState {
       by: gate.by,
       target: gate.target,
       rolls: [],
+      ...(rule ? { rule } : {}),
     },
   };
   const settled = settle(base, gate, recorder.random);
+  const settlement = settled.lastDiceRoll?.settlement ?? diceSettlement(G, settled, gate.resume);
   return {
     ...settled,
-    lastDiceRoll: { ...base.lastDiceRoll!, rolls: recorder.rolls() },
+    lastDiceRoll: {
+      ...base.lastDiceRoll!,
+      rolls: recorder.rolls(),
+      ...(settlement ? { settlement } : {}),
+    },
   };
 }
 

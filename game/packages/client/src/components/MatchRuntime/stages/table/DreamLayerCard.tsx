@@ -1,6 +1,8 @@
 import { useMediaQuery } from '../../../../hooks/useMediaQuery';
 import { useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Coins, KeyRound, TriangleAlert } from 'lucide-react';
+import { MATCH_MAX_PLAYERS } from '@icgame/shared';
 import { getCardImageUrl } from '../../../../lib/cardImages';
 import { getCardName } from '../../../../lib/cards';
 import { CardArt } from '../../../CardArt';
@@ -14,12 +16,22 @@ interface DreamLayerCardProps {
   readonly onFocus: (layer: number) => void;
   readonly onOpenCard: (cardId: string) => void;
 }
+
+const vaultFaces = {
+  coin: 'vault_gold',
+  secret: 'vault_secret',
+  hidden: 'vault_back',
+  empty: 'vault_back',
+} as const;
+
 export function OccupantChip({
   occupant,
   onOpenCard,
+  size = 32,
 }: {
   occupant: BoardOccupant;
   onOpenCard?: (id: string) => void;
+  size?: number;
 }) {
   return (
     <PlayerAvatar
@@ -27,7 +39,7 @@ export function OccupantChip({
       characterId={occupant.characterId}
       highlighted={occupant.isSelf || occupant.isCurrent}
       current={occupant.isCurrent}
-      size={32}
+      size={size}
       className="tabletop-occupant"
       testId={`occupant-${occupant.id}`}
       onOpenCard={onOpenCard}
@@ -35,22 +47,49 @@ export function OccupantChip({
   );
 }
 export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCardProps) {
+  const { t } = useTranslation();
   const mobile = useMediaQuery('(max-width: 1023px)');
-  const [flipped, setFlipped] = useState(false);
-  const [vaultIndex, setVaultIndex] = useState(0);
-  const vault = row.vaults[vaultIndex] ?? row.vaults[0];
-  const face =
-    vault?.contentType === 'secret'
-      ? 'vault_secret'
-      : vault?.contentType === 'coin'
-        ? 'vault_gold'
-        : 'vault_back';
+  const openedIds = row.vaults.filter((vault) => vault.opened).map((vault) => vault.id);
+  const [vaultView, setVaultView] = useState(() => ({
+    openedIds,
+    vaultId: openedIds[0],
+    flipped: openedIds.length > 0,
+  }));
+  const openedId = openedIds.find((id) => !vaultView.openedIds.includes(id));
+  if (openedId !== undefined || vaultView.openedIds.some((id) => !openedIds.includes(id))) {
+    setVaultView(
+      openedId === undefined
+        ? { ...vaultView, openedIds }
+        : { openedIds, vaultId: openedId, flipped: true },
+    );
+  }
+  const { flipped } = vaultView;
+  const vault = row.vaults.find((item) => item.id === vaultView.vaultId) ?? row.vaults[0];
+  const face = vault ? vaultFaces[vault.contentType] : 'vault_back';
   const vaultName = getCardName(face);
-  const status = vault?.opened
-    ? '已公开'
-    : vault?.contentType !== 'hidden' && vault
-      ? '仅你可见'
-      : '未查看';
+  const layerNumber = t('board.tower.layerNumber', { layer: row.layer });
+  const nightmareCardId = row.nightmare?.cardId;
+  const nightmareLabel = nightmareCardId ? getCardName(nightmareCardId) : '梦魇未公开';
+  const vaultStatus = (item: (typeof row.vaults)[number] | undefined) =>
+    item?.opened
+      ? t('board.tower.vaultPublic')
+      : !item || item.contentType === 'hidden'
+        ? t('board.tower.vaultUnseen')
+        : t(`board.tower.vaultPrivate.${item.contentType}`);
+  const overflow = row.occupants.length > MATCH_MAX_PLAYERS;
+  const occupants = overflow
+    ? [...row.occupants].sort(
+        (a, b) => Number(b.isSelf || b.isCurrent) - Number(a.isSelf || a.isCurrent),
+      )
+    : row.occupants;
+  const visibleCount = overflow ? MATCH_MAX_PLAYERS - 1 : occupants.length;
+  const crowded = !mobile && occupants.length > 3;
+  const avatarSize = mobile ? 32 : crowded ? 22 : 28;
+  const overflowLabel = overflow
+    ? t('board.tower.occupantOverflow', {
+        names: row.occupants.map((o) => o.name).join(t('board.tower.nameSeparator')),
+      })
+    : undefined;
   return (
     <div
       className="tabletop-layer"
@@ -60,17 +99,21 @@ export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCa
       data-viewer-layer={row.hasViewer}
       data-unlocking={row.unlocking}
       data-flipped={flipped}
+      data-crowded={crowded || undefined}
     >
       <button
         type="button"
         className="tabletop-layer-face"
         data-testid={`layer-focus-${row.layer}`}
-        aria-label={`第 ${row.layer} 层，${status}，点击翻看金库`}
+        aria-label={t(flipped ? 'board.tower.layerBack' : 'board.tower.layerFlip', {
+          layer: layerNumber,
+          status: vaultStatus(vault),
+        })}
         aria-pressed={flipped}
         onClick={() => {
           onFocus(row.layer);
-          if (mobile) onOpenCard(face);
-          else setFlipped(!flipped);
+          if (mobile && !flipped) onOpenCard(face);
+          else setVaultView({ ...vaultView, flipped: !flipped });
         }}
       >
         <span className="tabletop-layer-flipper">
@@ -84,7 +127,7 @@ export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCa
               ))}
             </span>
             <span className="tabletop-layer-number">
-              <img src={`/tabletop/layers/number-${row.layer}.webp`} alt={`第 ${row.layer} 层`} />
+              <img src={`/tabletop/layers/number-${row.layer}.webp`} alt={layerNumber} />
             </span>
           </span>
           <span className="tabletop-layer-back" aria-hidden={!flipped}>
@@ -98,59 +141,79 @@ export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCa
           </span>
         </span>
       </button>
+      {flipped && <span className="tabletop-layer-badge">{layerNumber}</span>}
       <div className="tabletop-layer-players">
-        {row.occupants.map((o) => (
-          <OccupantChip key={o.id} occupant={o} onOpenCard={onOpenCard} />
+        {occupants.slice(0, visibleCount).map((o) => (
+          <OccupantChip key={o.id} occupant={o} onOpenCard={onOpenCard} size={avatarSize} />
         ))}
+        {overflowLabel && (
+          <span
+            className="tabletop-occupant-overflow"
+            role="img"
+            title={overflowLabel}
+            aria-label={overflowLabel}
+          >
+            +{occupants.length - visibleCount}
+          </span>
+        )}
       </div>
       <span className="tabletop-layer-die">
         <Die value={row.heartLock} size={29} />
         {row.heartLock === 0 && <span>0</span>}
       </span>
-      <div className="tabletop-layer-status">
-        {row.vaults.map((v, i) => (
+      <div className="tabletop-layer-controls">
+        {row.nightmare && (
           <button
             type="button"
-            key={v.id}
-            data-testid={`vault-thumb-${v.id}`}
-            aria-label={`金库 ${i + 1}：${v.opened ? '已公开' : v.contentType === 'hidden' ? '未查看' : '仅你可见'}`}
-            onClick={() => {
-              setVaultIndex(i);
-              if (mobile)
-                onOpenCard(
-                  v.contentType === 'secret'
-                    ? 'vault_secret'
-                    : v.contentType === 'coin'
-                      ? 'vault_gold'
-                      : 'vault_back',
-                );
-              else setFlipped(true);
-            }}
+            className="tabletop-nightmare"
+            disabled={!nightmareCardId}
+            aria-label={nightmareLabel}
+            title={!mobile && (flipped || crowded) ? nightmareLabel : undefined}
+            onClick={() => nightmareCardId && onOpenCard(nightmareCardId)}
           >
-            {row.vaults.length > 1 ? `${i + 1} · ` : ''}
-            {v.opened ? '已公开' : v.contentType === 'hidden' ? '未查看' : '仅你可见'}
+            <TriangleAlert size={14} aria-hidden />
+            <span>{nightmareLabel}</span>
           </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        className="tabletop-layer-info"
-        onClick={() => onOpenCard(flipped ? face : row.dreamCardId)}
-        aria-label={`第 ${row.layer} 层说明`}
-      >
-        <span>说明</span>
-      </button>
-      {row.nightmare && (
+        )}
+        <div className="tabletop-layer-status">
+          {row.vaults.map((v, i) => {
+            const status = vaultStatus(v);
+            const Icon = v.opened
+              ? null
+              : v.contentType === 'coin'
+                ? Coins
+                : v.contentType === 'secret'
+                  ? KeyRound
+                  : null;
+            return (
+              <button
+                type="button"
+                key={v.id}
+                data-testid={`vault-thumb-${v.id}`}
+                aria-label={t('board.tower.vaultStatus', { n: i + 1, status })}
+                onClick={() => {
+                  setVaultView({ ...vaultView, vaultId: v.id, flipped: flipped || !mobile });
+                  if (mobile) onOpenCard(vaultFaces[v.contentType]);
+                }}
+              >
+                {Icon && <Icon size={13} aria-hidden />}
+                <span>
+                  {row.vaults.length > 1 ? `${i + 1} · ` : ''}
+                  {status}
+                </span>
+              </button>
+            );
+          })}
+        </div>
         <button
           type="button"
-          className="tabletop-nightmare"
-          disabled={!row.nightmare.cardId}
-          onClick={() => row.nightmare?.cardId && onOpenCard(row.nightmare.cardId)}
+          className="tabletop-layer-info"
+          onClick={() => onOpenCard(flipped ? face : row.dreamCardId)}
+          aria-label={t('board.tower.layerInfoLabel', { layer: layerNumber })}
         >
-          <TriangleAlert size={14} />
-          {row.nightmare.cardId ? getCardName(row.nightmare.cardId) : '梦魇未公开'}
+          {t('board.tower.layerInfo')}
         </button>
-      )}
+      </div>
     </div>
   );
 }

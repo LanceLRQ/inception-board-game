@@ -96,6 +96,25 @@ describe('SHOOT 的掷骰闸门', () => {
       by: 'p1',
       target: 'p2',
       rolls: [{ player: 'p2', dice: [1] }],
+      rule: { kind: 'shoot', deathFaces: [1], moveFaces: [2, 3, 4] },
+      settlement: { kind: 'shoot', settledRoll: 1, outcome: 'kill' },
+    });
+  });
+
+  it('刺客之王附加死亡宣言时公开实际判定骰面与结算', () => {
+    const assassin = c('action_shoot_assassin');
+    const decree = c('action_death_decree_5');
+    const G = withPlayer(shootScene(), 'p1', { hand: [assassin, decree] });
+    const opened = step(load(G), 'p1', 'playShootAssassin', ['p2', assassin, decree]);
+    const rule = { kind: 'shoot', deathFaces: [1, 2, 5], moveFaces: [3, 4] };
+    const pending = viewFor(opened.G, null, { gameOver: false }).pendingDiceRoll;
+    expect(pending?.rule).toEqual(rule);
+    expect(pending).not.toHaveProperty('resume');
+
+    const settled = step(opened, 'p2', 'rollDice', [], queued(5));
+    expect(viewFor(settled.G, null, { gameOver: false }).lastDiceRoll).toMatchObject({
+      rule,
+      settlement: { kind: 'shoot', settledRoll: 5, outcome: 'kill' },
     });
   });
 
@@ -107,6 +126,12 @@ describe('SHOOT 的掷骰闸门', () => {
     const activated = step(opened, 'p1', 'respondShootSkillChoice', [true]);
     const m = step(activated, 'p2', 'rollDice', [], queued(5, 2));
     expect(m.G.lastDiceRoll!.rolls).toEqual([{ player: 'p2', dice: [5, 2] }]);
+    expect(m.G.lastDiceRoll?.rule).toMatchObject({ kind: 'shoot', poison: true });
+    expect(m.G.lastDiceRoll?.settlement).toEqual({
+      kind: 'shoot',
+      settledRoll: 3,
+      outcome: 'move',
+    });
   });
 
   it('天蝎放弃时不耗次数；同回合第二次射击仍可声明', () => {
@@ -148,11 +173,18 @@ describe('SHOOT 的掷骰闸门', () => {
     let m = step(load(G), 'p1', 'playShoot', ['p2', SHOOT], random);
     m = step(m, 'p2', 'rollDice', [], random);
     expect(m.G.lastDiceRoll?.rolls).toEqual([{ player: 'p2', dice: [3] }]);
+    expect(m.G.lastDiceRoll?.settlement).toMatchObject({ outcome: 'pending' });
     m = step(m, 'p1', 'respondShootSkillChoice', [true], random);
     expect(m.G.pendingDiceRoll?.rollers).toEqual(['p1']);
     expect(random.calls()).toBe(1);
     m = step(m, 'p1', 'rollDice', [], random);
     expect(m.G.lastDiceRoll?.rolls).toEqual([{ player: 'p1', dice: [5] }]);
+    expect(m.G.lastDiceRoll?.rule).toMatchObject({ hornTargetRoll: 3 });
+    expect(m.G.lastDiceRoll?.settlement).toEqual({
+      kind: 'shoot',
+      settledRoll: 3,
+      outcome: 'kill',
+    });
     expect(m.G.players.p2!.isAlive).toBe(false);
     expect(random.calls()).toBe(2);
   });
@@ -181,7 +213,7 @@ describe('SHOOT 的掷骰闸门', () => {
   });
 });
 
-describe('视图只公开闸门的名单，不公开续接参数', () => {
+describe('视图公开掷骰名单和判定信息，续接参数仍保密', () => {
   it('金星·镜界复制 SHOOT：要弃的两张牌在掷完之前不进任何人的视图', () => {
     const G = scene(
       {
@@ -207,6 +239,7 @@ describe('视图只公开闸门的名单，不公开续接参数', () => {
       target: 'p1',
       rollers: ['p1'],
       rolled: [],
+      rule: { kind: 'shoot', deathFaces: [1], moveFaces: [2, 3, 4] },
     });
     expect(JSON.stringify(view)).not.toContain('action_dream_transit');
   });
@@ -250,6 +283,8 @@ describe('多人掷骰：深空坠落', () => {
   it('该层盗梦者各自掷，不限先后；没掷齐之前谁都还没动', () => {
     let m = step(load(spaceFallScene()), 'pM', 'masterActivateNightmare', [2, {}]);
     expect(m.G.pendingDiceRoll).toMatchObject({ purpose: 'spaceFall', rollers: ['p1', 'p2'] });
+    const projected = viewFor(m.G, 'p3', { gameOver: false });
+    expect(projected.pendingDiceRoll?.rule).toEqual({ kind: 'spaceFall', layer: 2 });
     m = step(m, 'p2', 'rollDice');
     expect(m.G.pendingDiceRoll!.rolled).toEqual(['p2']);
     expect(rejected(m, 'p2', 'rollDice')).toBe(true);
@@ -258,6 +293,7 @@ describe('多人掷骰：深空坠落', () => {
     expect(m.G.pendingDiceRoll).toBeNull();
     expect(m.G.players.p1!.isAlive).toBe(false);
     expect(m.G.players.p2!.currentLayer).toBe(3);
+    expect(m.G.lastDiceRoll?.rule).toEqual({ kind: 'spaceFall', layer: 2 });
     expect(m.G.lastDiceRoll!.rolls).toEqual([
       { player: 'p1', dice: [5] },
       { player: 'p2', dice: [3] },
@@ -304,6 +340,7 @@ describe('续接里再开闸门：殉道者 → 港口·海啸', () => {
     expect(m.G.turnPhase).toBe('action');
     m = step(m, 'p1', 'rollDice', [], queued(4));
     expect(m.G.layers[2]!.heartLockValue).toBe(0);
+    expect(m.G.lastDiceRoll?.settlement).toEqual({ kind: 'heartLock', from: 2, to: 0 });
     expect(m.G.turnPhase).toBe('discard');
     // 殉道者自己进了迷失层，海啸只点名还活着的盗梦者
     expect(m.G.pendingDiceRoll).toMatchObject({
@@ -340,6 +377,7 @@ describe('本人掷：冥王星·地狱的抽牌', () => {
     expect(m.G.pendingDiceRoll).toMatchObject({ purpose: 'pluto', rollers: ['p1'] });
     expect(m.G.players.p1!.hand).toHaveLength(0);
     m = step(m, 'p1', 'rollDice', [], queued(5));
+    expect(m.G.lastDiceRoll?.settlement).toEqual({ kind: 'draw', count: 5 });
     expect(m.G.players.p1!.hand).toHaveLength(5);
     expect(m.G.turnPhase).toBe('action');
   });

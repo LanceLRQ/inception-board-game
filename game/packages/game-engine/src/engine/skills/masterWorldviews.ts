@@ -5,6 +5,7 @@ import type { SetupState } from '../../setup.js';
 import { movePlayerToLayer, discardCards, setTurnPhase } from '../../stateOps.js';
 import { killPlayer, sendToLimbo } from '../death.js';
 import { resolveShootCustom } from '../../dice.js';
+import { getShootProfile } from '../../moves/shootProfiles.js';
 import type { CardID, Layer } from '@icgame/shared';
 import { canUseSkill, markSkillUsed } from './usage.js';
 import { applyTaurusHorn } from './thiefShoot.js';
@@ -334,7 +335,8 @@ export function applyVenusMirrorWorld(
     s = kicked;
   } else {
     // SHOOT 效果：普通骰面 [1] 死 [2-4] 移 [5-6] miss
-    const result = resolveShootCustom(roll, [1], [2, 3, 4]);
+    const { deathFaces, moveFaces } = getShootProfile('action_shoot')!;
+    const result = resolveShootCustom(roll, deathFaces, moveFaces);
     if (result === 'kill') {
       s = killPlayer(s, targetID, selfID);
     } else if (result === 'move') {

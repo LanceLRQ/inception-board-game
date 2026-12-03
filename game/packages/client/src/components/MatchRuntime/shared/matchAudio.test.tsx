@@ -5,13 +5,13 @@ import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MatchView } from '@icgame/game-engine';
+import '../../../i18n';
 import { getAudioManager } from '../../../lib/audio';
 import { useAudioStore } from '../../../stores/useAudioStore';
 import type { MatchController } from '../controllerTypes';
 import { DiceGatePanel } from './DiceGatePanel';
 import { MatchOutcome, MatchOutcomeSound } from './MatchOutcome';
-
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 let root: Root;
 const play = () => vi.spyOn(getAudioManager(), 'play').mockImplementation(() => {});
@@ -40,7 +40,14 @@ function dicePanel(id?: number, reduced = false, dice = [2, 6]) {
     view: {
       matchId: 'match',
       lastDiceRoll:
-        id === undefined ? null : { id, purpose: 'shoot', rolls: [{ player: '0', dice }] },
+        id === undefined
+          ? null
+          : {
+              id,
+              purpose: 'shoot',
+              rolls: [{ player: '0', dice }],
+              settlement: { kind: 'shoot', settledRoll: 4, outcome: 'move' },
+            },
     },
   } as unknown as MatchController;
   return (
@@ -59,7 +66,7 @@ const diceDialog = () => document.querySelector('[data-testid="dice-gate"]');
 const points = () => diceDialog()?.querySelector('strong')?.textContent;
 
 describe('掷骰揭点与音效', () => {
-  it('滚动 850 毫秒后揭点并读取最新静音偏好，落定满 2 秒收起', () => {
+  it('滚动 850 毫秒后揭点和判定，读取最新静音偏好，落定满 2.8 秒收起', () => {
     vi.useFakeTimers();
     const sound = play();
     render(dicePanel());
@@ -67,7 +74,7 @@ describe('掷骰揭点与音效', () => {
     expect(sound.mock.calls).toEqual([['dice-start', { muted: false, volume: 0.7 }]]);
     expect(points()).toBeUndefined();
     expect(diceDialog()?.textContent).toContain('掷骰中…');
-    expect(diceDialog()?.textContent).not.toContain('2 秒自动收起');
+    expect(diceDialog()?.querySelector('[data-tone="hit"]')).toBeNull();
 
     advance(849);
     act(() => useAudioStore.setState({ muted: true, volume: 0.25 }));
@@ -75,9 +82,9 @@ describe('掷骰揭点与音效', () => {
     expect(points()).toBeUndefined();
     advance(1);
     expect(points()).toBe('2、6 点');
-    expect(diceDialog()?.textContent).toContain('2 秒自动收起');
+    expect(diceDialog()?.querySelector('[data-tone="hit"]')?.textContent).toContain('命中');
     expect(sound.mock.calls[1]).toEqual(['dice-land', { muted: true, volume: 0.25 }]);
-    advance(1999);
+    advance(2799);
     expect(points()).toBe('2、6 点');
     advance(1);
     expect(diceDialog()).toBeNull();
@@ -94,7 +101,7 @@ describe('掷骰揭点与音效', () => {
     render(dicePanel(7));
     expect(points()).toBe('2、6 点');
     expect(sound.mock.calls.map(([key]) => key)).toEqual(['dice-land']);
-    advance(1999);
+    advance(2799);
     expect(points()).toBe('2、6 点');
     advance(1);
     expect(diceDialog()).toBeNull();
@@ -120,6 +127,79 @@ describe('掷骰揭点与音效', () => {
       'dice-land',
       'dice-start',
     ]);
+  });
+
+  it.each([
+    ['0', false],
+    ['1', false],
+    ['2', false],
+    ['3', true],
+  ])('座位 %s 的旁观模式为 %s', (viewerSeat, spectator) => {
+    const controller = {
+      kind: 'fixture',
+      viewerSeat,
+      nicknameOf: (seat: string) => seat,
+      view: {
+        matchId: 'match',
+        pendingDiceRoll: {
+          id: 1,
+          purpose: 'shoot',
+          by: '0',
+          target: '1',
+          rollers: ['2'],
+          rolled: [],
+        },
+      },
+    } as unknown as MatchController;
+    render(<DiceGatePanel controller={controller} />);
+    expect(diceDialog()?.matches('[role="dialog"]')).toBe(!spectator);
+    expect(diceDialog()?.textContent).toContain('按修正后的点数判定');
+    expect(diceDialog()?.querySelector('[data-testid="dice-roll-button"]') !== null).toBe(
+      viewerSeat === '2',
+    );
+  });
+
+  it('心锁结算后紧接海啸闸门时，先展示本次心锁结论', () => {
+    vi.useFakeTimers();
+    play();
+    const gate: MatchView['pendingDiceRoll'] = {
+      id: 1,
+      purpose: 'geminiSync',
+      by: '0',
+      target: null,
+      rollers: ['0'],
+      rolled: [],
+    };
+    const controller = (
+      pendingDiceRoll: MatchView['pendingDiceRoll'],
+      lastDiceRoll: MatchView['lastDiceRoll'],
+    ) =>
+      ({
+        kind: 'fixture',
+        viewerSeat: '0',
+        nicknameOf: (seat: string) => seat,
+        view: { matchId: 'match', pendingDiceRoll, lastDiceRoll },
+      }) as unknown as MatchController;
+    render(<DiceGatePanel controller={controller(gate, null)} />);
+    render(
+      <DiceGatePanel
+        controller={controller(
+          { ...gate, id: 2, purpose: 'tsunami', by: null },
+          {
+            id: 1,
+            purpose: 'geminiSync',
+            by: '0',
+            target: null,
+            rolls: [{ player: '0', dice: [5] }],
+            settlement: { kind: 'heartLock', from: 2, to: 0 },
+          },
+        )}
+      />,
+    );
+    advance(850);
+    expect(diceDialog()?.textContent).toContain('心锁 2 → 0');
+    advance(2800);
+    expect(diceDialog()?.textContent).toContain('海啸');
   });
 });
 

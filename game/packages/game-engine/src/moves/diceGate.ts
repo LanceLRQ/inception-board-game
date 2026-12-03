@@ -1,11 +1,15 @@
 // 掷骰闸门：规则上由玩家掷的骰子，引擎在掷之前停下，等被点名的人各自报到（rollDice），
 // 全员报到后才用引擎自己的随机源一次掷完并续接原来的结算（续接见 diceMoves.ts）。
 // 点数在报到齐之前不存在，客户端既改不了也看不到；一次结算一道闸门，同一次里的几颗骰子一起掷出。
-// 这里只放类型、开闸与记录点数的工具，不引用具体结算，避免循环依赖。
+// 这里只放类型、开闸、公开判定规则与点数记录，不引用续接结算。
 
 import type { CardID } from '@icgame/shared';
+import { RED_DICE_FACES, type ShootOutcome } from '../dice.js';
+import { hasEffectiveMasterSkill } from '../engine/skills/masterSkillAccess.js';
+import { shouldJupiterThunderKill } from '../engine/skills/masterSkills.js';
 import type { SetupState } from '../setup.js';
 import type { BGIORandom } from './common.js';
+import { getShootProfile } from './shootProfiles.js';
 import type { ShootVariantOpts } from './shootResolution.js';
 
 /** 这次掷骰为了什么 */
@@ -81,12 +85,72 @@ export interface DiceRollRecord {
   dice: number[];
 }
 
+/** 只含公开判定信息，不包含续接参数。 */
+export type DiceRuleContext =
+  | {
+      kind: 'shoot';
+      deathFaces: readonly number[];
+      moveFaces: readonly number[];
+      hornTargetRoll?: number;
+      poison?: true;
+    }
+  | { kind: 'spaceFall'; layer: number };
+
+export type DiceSettlement =
+  | { kind: 'shoot'; settledRoll: number; outcome: ShootOutcome | 'pending' }
+  | { kind: 'sudger'; effectiveA: number; effectiveB: number }
+  | { kind: 'draw'; count: number }
+  | { kind: 'heartLock'; from: number; to: number };
+
 export interface LastDiceRoll {
   id: number;
   purpose: DicePurpose;
   by: string | null;
   target: string | null;
   rolls: DiceRollRecord[];
+  /** 旧存档可能没有展示所需的判定与结算信息。 */
+  rule?: DiceRuleContext;
+  settlement?: DiceSettlement;
+}
+
+export function diceRuleContext(G: SetupState, resume: DiceResume): DiceRuleContext | undefined {
+  const { purpose } = resume;
+  if (purpose === 'spaceFall') return { kind: 'spaceFall', layer: resume.layer };
+  if (
+    purpose !== 'shoot' &&
+    purpose !== 'sudger' &&
+    purpose !== 'imperial' &&
+    purpose !== 'venusMirror'
+  ) {
+    return undefined;
+  }
+
+  const { deathFaces: baseDeathFaces, moveFaces } =
+    purpose === 'shoot'
+      ? { deathFaces: resume.deathFaces, moveFaces: resume.opts.moveFaces }
+      : purpose === 'sudger'
+        ? resume
+        : getShootProfile('action_shoot')!;
+  const hornTargetRoll = purpose === 'shoot' ? resume.hornTargetRoll : undefined;
+  const shooterID = purpose === 'shoot' || purpose === 'imperial' ? resume.shooterID : null;
+  const thunderLayer =
+    hornTargetRoll === undefined &&
+    shooterID &&
+    hasEffectiveMasterSkill(G, shooterID, 'dm_jupiter_peak')
+      ? G.players[shooterID]!.currentLayer
+      : 0;
+  const deathFaces = RED_DICE_FACES.filter(
+    (face) =>
+      baseDeathFaces.includes(face) ||
+      shouldJupiterThunderKill('dm_jupiter_peak', thunderLayer, face),
+  );
+  return {
+    kind: 'shoot',
+    deathFaces,
+    moveFaces: moveFaces.filter((face) => !deathFaces.includes(face)),
+    ...(hornTargetRoll === undefined ? {} : { hornTargetRoll }),
+    ...((purpose === 'shoot' || purpose === 'imperial') && resume.scorpius ? { poison: true } : {}),
+  };
 }
 
 /** 开一道闸门；没有人要掷时返回 null（调用方照没有骰子处理） */

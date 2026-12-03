@@ -75,7 +75,7 @@ export function DesktopDock({
                 item={item}
                 category={cardCategoryOf(item.card)}
                 targetText={target ? t(`desktop.hand.target.${target}`) : null}
-                tilt={(item.index - (hand.items.length - 1) / 2) * 2}
+                tilt={Math.max(-6, Math.min(6, (item.index - (hand.items.length - 1) / 2) * 2))}
                 reading={readingItem?.index === item.index}
                 blocked={isBlockedInAction(item, verdictCtx)}
                 arriving={arriving.has(item.index)}

@@ -460,6 +460,18 @@ export function offerShootRoll(
   })!;
 }
 
+function recordShootSettlement(
+  G: SetupState,
+  settledRoll: number,
+  outcome: ShootOutcome | 'pending',
+): SetupState {
+  if (!G.lastDiceRoll) return G;
+  return {
+    ...G,
+    lastDiceRoll: { ...G.lastDiceRoll, settlement: { kind: 'shoot', settledRoll, outcome } },
+  };
+}
+
 /** docs/manual/05-dream-thieves.md 灵雕师、金牛：目标掷完后射手决定，原效果等应答后才落地。 */
 export function settleShootDice(
   G: SetupState,
@@ -481,7 +493,7 @@ export function settleShootDice(
       cardId,
       opts,
     );
-    return settleVirgoPerfect(settled, horn);
+    return recordShootSettlement(settleVirgoPerfect(settled, horn), hornTargetRoll, result);
   }
   const rolled = rollShootOutcome(
     G,
@@ -506,7 +518,7 @@ export function settleShootDice(
       (resume.world === 'imperial' || (cardId !== null && isTaurusHornCard(cardId)));
     if (soulSculptor || taurus) {
       return {
-        ...rolled.state,
+        ...recordShootSettlement(rolled.state, rolled.settledRoll, 'pending'),
         pendingShootSkillChoice: {
           kind: soulSculptor ? 'soulSculptor' : 'taurus',
           shooterID,
@@ -517,7 +529,8 @@ export function settleShootDice(
       };
     }
   }
-  return settleShootResult(rolled, shooterID, targetPlayerID, cardId, opts);
+  const settled = settleShootResult(rolled, shooterID, targetPlayerID, cardId, opts);
+  return recordShootSettlement(settled, rolled.settledRoll, rolled.result);
 }
 
 export function respondToShootSkill(
