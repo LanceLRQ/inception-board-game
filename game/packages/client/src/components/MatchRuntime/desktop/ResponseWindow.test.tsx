@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MatchView } from '@icgame/game-engine';
+import '../../../i18n';
+import { getAudioManager } from '../../../lib/audio';
 import { buildFixtureScenario } from '../../../match/fixtures/buildScenario';
 import type { MatchController, MatchMakeMove } from '../controllerTypes';
 import { ResponseWindow } from './ResponseWindow';
-
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 const scenario = buildFixtureScenario('thief-pending');
 const view = scenario.view.G as MatchView;
@@ -23,6 +23,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   document.body.replaceChildren();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -35,7 +36,13 @@ async function render(currentView = view) {
     turn: { deadlineAt: null },
     makeMove,
   } as unknown as MatchController;
-  await act(async () => root.render(<ResponseWindow controller={controller} />));
+  await act(async () =>
+    root.render(
+      <StrictMode>
+        <ResponseWindow controller={controller} />
+      </StrictMode>,
+    ),
+  );
 }
 
 const pass = () =>
@@ -76,4 +83,30 @@ it('拒单后可以在同一窗口改用另一种响应', async () => {
     'respondCancelUnlock',
   ]);
   expect(pass().disabled).toBe(true);
+});
+
+it.each([1, 3])('放过前提示心锁 %s 的变化，无解封牌时把放过作为主操作', async (from) => {
+  const layer = view.pendingUnlock!.layer;
+  await render({
+    ...view,
+    layers: { ...view.layers, [layer]: { ...view.layers[layer]!, heartLockValue: from } },
+    players: { ...view.players, [scenario.seat]: { ...view.players[scenario.seat]!, hand: [] } },
+  });
+  const text = pass().closest('[role="dialog"]')?.textContent;
+  expect(text).toContain(`心锁 ${from} → ${from - 1}`);
+  expect(text?.includes('金库将开启')).toBe(from === 1);
+  expect(text).toContain('无解封牌，可直接放过');
+  expect(pass().classList.contains('tabletop-primary')).toBe(true);
+  expect(cancel().disabled).toBe(true);
+});
+
+it('只在本人看到新的解封响应时提示一次', async () => {
+  const sound = vi.spyOn(getAudioManager(), 'play').mockImplementation(() => {});
+  await render({ ...view, pendingUnlock: null, pendingResponseWindow: null });
+  expect(sound).not.toHaveBeenCalled();
+  await render();
+  await render({ ...view });
+  expect(sound.mock.calls.map(([key]) => key)).toEqual(['response-alert']);
+  await render({ ...view, playedCardsThisTurn: [...view.playedCardsThisTurn, 'action_unlock'] });
+  expect(sound).toHaveBeenCalledTimes(2);
 });

@@ -208,6 +208,13 @@ body:has(.ms-tabletop-runtime) {
   background: var(--ms-panel2);
   color: var(--ms-ink);
 }
+.tabletop-hand-tools .ms-btn[data-ready='true'] {
+  color: var(--ms-acc);
+  background: color-mix(in srgb, var(--ms-acc) 12%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--ms-acc),
+    0 0 8px color-mix(in srgb, var(--ms-acc) 32%, transparent);
+}
 .tabletop-hand {
   display: flex;
   justify-content: safe center;
@@ -790,6 +797,19 @@ body:has(.ms-tabletop-runtime) {
 .tabletop-layer-die[data-broken='true'] {
   background: #34433b;
   color: #d5e5d9;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='reduced']) .tabletop-layer-die-pulse {
+    animation: tabletop-lock-pulse 320ms ease-out;
+  }
+}
+@keyframes tabletop-lock-pulse {
+  30% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 .tabletop-layer-controls {
   position: absolute;

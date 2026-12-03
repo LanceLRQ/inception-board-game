@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MatchEvent } from '@icgame/game-engine';
+import i18n from '../../../i18n';
 import { mergePublicHistory, describeHistoryEvent } from './historyEntries';
 
 const event = (kind: string, data: Record<string, unknown>, stateID = 1): MatchEvent => ({
@@ -10,14 +11,29 @@ const event = (kind: string, data: Record<string, unknown>, stateID = 1): MatchE
   data,
   secret: { to: ['1'], data: { cards: ['secret-card'], kind: 'deal', args: ['private'] } },
 });
-const describeEvent = (e: MatchEvent) =>
-  describeHistoryEvent(
-    e,
-    (id) => `玩家${id}`,
-    (key) => key,
-  );
+const describeEvent = (e: MatchEvent, language = 'zh-CN') =>
+  describeHistoryEvent(e, (id) => (/^\d+$/.test(id) ? `玩家${id}` : id), i18n.getFixedT(language));
 
 describe('整局公开历史', () => {
+  it('在玩家名和动词之间保留空格', () => {
+    expect(describeEvent(event('cards_drawn', { player: 'Player 1', count: 2 })).text).toBe(
+      'Player 1 抽取 2 张牌',
+    );
+  });
+  it('英文记录按牌数使用单复数，并本地化阶段和回合', () => {
+    expect(describeEvent(event('cards_drawn', { player: 'Player 1', count: 1 }), 'en').text).toBe(
+      'Player 1 draws 1 card',
+    );
+    expect(describeEvent(event('cards_drawn', { player: 'Player 1', count: 2 }), 'en').text).toBe(
+      'Player 1 draws 2 cards',
+    );
+    expect(describeEvent(event('phase_changed', { phase: 'draw' }), 'en').text).toBe(
+      'Draw phase begins',
+    );
+    expect(
+      describeEvent(event('turn_started', { turn: 4, owner: 'Player 1' }), 'en').text,
+    ).toContain('Turn 4');
+  });
   it('普通抽牌不误报共用 doDraw 的角色技能，阶段变化不误归属上一位行动者', () => {
     expect(describeEvent(event('move', { move: 'doDraw' })).text).toBe('玩家1 · 抽牌');
     expect(describeEvent(event('phase_changed', { phase: 'draw' })).text).toBe('进入抽牌阶段');

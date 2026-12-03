@@ -12,6 +12,10 @@ import { useAudioStore } from '../../../stores/useAudioStore';
 import type { MatchController } from '../controllerTypes';
 import { DiceGatePanel } from './DiceGatePanel';
 import { MatchOutcome, MatchOutcomeSound } from './MatchOutcome';
+import { MatchFx } from '../fx/MatchFx';
+import { EMPTY_FX_QUEUE } from '../fx/fxQueue';
+import type { FxCue } from '../fx/cues';
+import { FxPlaybackContext } from '../fx/useFxPlayer';
 
 let root: Root;
 const play = () => vi.spyOn(getAudioManager(), 'play').mockImplementation(() => {});
@@ -239,5 +243,87 @@ describe('终局音效', () => {
     act(() => open.click());
     render(outcome(viewerWon));
     expect(sound.mock.calls).toEqual([[expected, { muted: false, volume: 0.7 }]]);
+  });
+});
+
+describe('对局事件音效', () => {
+  it('每个演出只发声一次，心锁仅在下降时发声，减少动效不影响音效', () => {
+    const sound = play();
+    const controller = {
+      viewerSeat: '0',
+      nicknameOf: (seat: string) => seat,
+      turn: { isMine: false },
+      winner: null,
+    } as unknown as MatchController;
+    const renderCue = (id: number, cue: FxCue) =>
+      render(
+        <MotionConfig reducedMotion="always">
+          <FxPlaybackContext.Provider
+            value={{ ...EMPTY_FX_QUEUE, playing: { id, cue, durationMs: 500 } }}
+          >
+            <MatchFx controller={controller} straddle={false} />
+          </FxPlaybackContext.Provider>
+        </MotionConfig>,
+      );
+    renderCue(1, { kind: 'draw', player: '0', count: 2, cards: null });
+    renderCue(2, { kind: 'play', player: '1', card: 'action_kick' });
+    renderCue(2, { kind: 'play', player: '1', card: 'action_kick' });
+    renderCue(3, { kind: 'lock', layer: 1, from: 1, to: 2 });
+    renderCue(4, { kind: 'lock', layer: 1, from: 2, to: 0 });
+    renderCue(5, { kind: 'vault', layer: 1, content: 'coin' });
+    renderCue(6, { kind: 'died', player: '1', layer: 1 });
+    expect(sound.mock.calls.map(([key]) => key)).toEqual([
+      'card-draw',
+      'card-play',
+      'heart-lock',
+      'vault-open',
+      'player-died',
+    ]);
+  });
+
+  it('只有轮到本人时响一次，阶段变化沿用同一回合提示', () => {
+    const sound = play();
+    const nicknameOf = (seat: string) => seat;
+    const showTurn = (number: number, isMine: boolean, phase: string) => {
+      const controller = {
+        view: { matchId: 'a' },
+        viewerSeat: '0',
+        nicknameOf,
+        turn: { number, isMine, phase },
+        winner: null,
+        response: { awaited: null },
+      } as unknown as MatchController;
+      render(<MatchFx controller={controller} straddle={false} />);
+    };
+    showTurn(1, false, 'draw');
+    showTurn(2, true, 'draw');
+    showTurn(2, true, 'action');
+    showTurn(3, false, 'draw');
+    act(() => useAudioStore.setState({ muted: true, volume: 0.25 }));
+    showTurn(4, true, 'draw');
+    expect(sound.mock.calls).toEqual([
+      ['turn-start', { muted: false, volume: 0.7 }],
+      ['turn-start', { muted: true, volume: 0.25 }],
+    ]);
+  });
+
+  it('只提示本人需要应答的新窗口，其他人掷骰与倒计时重渲染不发声', () => {
+    const sound = play();
+    const show = (id: number, mine: boolean) => {
+      const controller = {
+        view: { matchId: 'a', pendingDiceRoll: { id } },
+        viewerSeat: '0',
+        turn: { number: 1, isMine: false, awaiting: { mine } },
+        winner: null,
+        response: { awaited: null },
+      } as unknown as MatchController;
+      render(<MatchFx controller={controller} straddle={false} />);
+    };
+    show(1, false);
+    expect(sound).not.toHaveBeenCalled();
+    show(1, true);
+    show(1, true);
+    show(2, true);
+    expect(sound.mock.calls.map(([key]) => key)).toEqual(['response-alert', 'response-alert']);
   });
 });

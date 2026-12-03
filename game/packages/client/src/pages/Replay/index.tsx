@@ -141,7 +141,7 @@ function ReplayPlayer({ archive }: { archive: ReplayArchive }) {
           description: describeHistoryEvent(
             event,
             (seat) => names.get(seat) ?? t('replay.seat', { seat }),
-            (key) => t(key),
+            t,
           ),
         })),
       ),

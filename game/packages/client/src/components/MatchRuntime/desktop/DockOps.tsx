@@ -14,11 +14,9 @@ import { DockEntries } from '../shared/DockEntries';
 
 interface DockOpsProps {
   readonly controller: MatchController;
-  /** 有主动技能可用 */
-  readonly skillReady: boolean;
 }
 
-export function DockOps({ controller, skillReady }: DockOpsProps) {
+export function DockOps({ controller }: DockOpsProps) {
   const { t } = useTranslation();
   const { turn, actions, hand, winner, skillPanel } = controller;
   const [skillOpen, setSkillOpen] = useState<string | null>(null);
@@ -26,13 +24,12 @@ export function DockOps({ controller, skillReady }: DockOpsProps) {
   const autoDraw = useDrawStore((s) => s.autoDraw);
   const setAutoDraw = useDrawStore((s) => s.setAutoDraw);
   const drawPhase = turn.isMine && turn.phase === 'draw' && !winner;
-  const drawSkills =
-    drawPhase && skillPanel
-      ? getSkillEntries(skillPanel.context).filter((entry) => entry.enabled)
-      : [];
+  const skills = skillPanel ? getSkillEntries(skillPanel.context) : [];
+  const skillReady = skills.some((entry) => entry.enabled);
+  const drawSkill = drawPhase ? skills.find((entry) => entry.enabled) : undefined;
   const hasDrawSkill =
     drawPhase &&
-    (drawSkills.length > 0 ||
+    (drawSkill !== undefined ||
       controller.entries.some((entry) => entry.kind !== 'skipDraw' && entry.enabled));
   const drawCountdown = drawPhase && turn.deadlineSeconds != null && (
     <span role="timer" className="text-xs tabular-nums text-dim">
@@ -64,7 +61,7 @@ export function DockOps({ controller, skillReady }: DockOpsProps) {
             onChange={(event) => setAutoDraw(event.target.checked)}
             data-testid="auto-draw-toggle"
           />
-          自动抽牌
+          {t('desktop.dock.autoDraw')}
         </label>
       )}
       {drawCountdown}
@@ -79,12 +76,13 @@ export function DockOps({ controller, skillReady }: DockOpsProps) {
       <button
         type="button"
         onClick={() => setSkillOpen(skillStamp)}
-        disabled={!skillReady}
+        disabled={skills.length === 0}
         aria-label={t('dock.skillAria')}
         data-testid="dock-skill"
+        data-ready={hasDrawSkill || skillReady || undefined}
         className="ms-btn min-h-11 px-3 text-xs whitespace-nowrap"
       >
-        {drawSkills.length ? t(drawSkills[0]!.skill.nameKey) : t('dock.skill')}
+        {drawSkill ? t(drawSkill.skill.nameKey) : t('dock.skill')}
       </button>
       {main.kind !== 'confirmDiscard' && main.kind !== 'wait' && (
         <button
@@ -103,7 +101,7 @@ export function DockOps({ controller, skillReady }: DockOpsProps) {
         </button>
       )}
       <Dialog
-        open={skillOpen === skillStamp && skillPanel !== null && skillReady}
+        open={skillOpen === skillStamp && skills.length > 0}
         onOpenChange={(open) => setSkillOpen(open ? skillStamp : null)}
         blocking={false}
         data-testid="skill-dialog"

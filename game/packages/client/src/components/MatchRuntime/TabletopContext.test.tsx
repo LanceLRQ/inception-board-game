@@ -181,6 +181,37 @@ describe('对局上下文', () => {
     expect(badges[0]?.closest('[data-self="true"]')).toBe(byId(`player-seat-${source.seat}`));
   });
 
+  it('完整历史按回合倒序展示，每回合把阶段变化合在一行', async () => {
+    render();
+    const specs = [
+      ['cards_drawn', { player: 'Player 1', count: 1 }],
+      ['turn_started', { turn: 4, owner: 'Player 1' }],
+      ['phase_changed', { phase: 'draw' }],
+      ['cards_drawn', { player: 'Player 1', count: 2 }],
+      ['phase_changed', { phase: 'action' }],
+      ['phase_changed', { phase: 'discard' }],
+      ['turn_started', { turn: 5, owner: 'Player 2' }],
+      ['cards_drawn', { player: 'Player 2', count: 3 }],
+    ] as const;
+    act(() =>
+      specs.forEach(([kind, data], i) => {
+        const stateID = i + 1;
+        events.emit({ stateID, events: [{ stateID, index: 0, kind, data, actor: null }] });
+      }),
+    );
+    await act(() => byId('match-history-open')!.click());
+    const dialog = byId('match-history')!;
+    expect([...dialog.querySelectorAll('h3')].map((heading) => heading.textContent)).toEqual([
+      '回合 5 · Player 2 开始行动',
+      '回合 4 · Player 1 开始行动',
+      '回合未记录',
+    ]);
+    expect(dialog.textContent).toContain('Player 1 抽取 2 张牌');
+    expect(dialog.textContent).toContain('进入抽牌阶段 · 进入出牌阶段 · 进入弃牌阶段');
+    expect(dialog.querySelectorAll('li')).toHaveLength(3);
+    expect(dialog.textContent).not.toMatch(/第 \d+ 步/);
+  });
+
   it('桌面弃牌堆展示最新弃牌的名称和卡图，仍可打开整堆', async () => {
     const view = source.view!;
     const match = view.G as MatchView;

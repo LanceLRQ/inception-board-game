@@ -17,9 +17,11 @@ interface DockHandCardProps {
   /** 行动阶段轮到本人但这张牌此刻打不出 */
   readonly blocked: boolean;
   readonly arriving?: boolean;
+  readonly desktop: boolean;
   readonly onHover: (active: boolean) => void;
   readonly onTap: () => void;
   readonly onDetail: () => void;
+  readonly onQuickPlay?: () => void;
 }
 
 export function DockHandCard({
@@ -30,9 +32,11 @@ export function DockHandCard({
   reading,
   blocked,
   arriving = false,
+  desktop,
   onHover,
   onTap,
   onDetail,
+  onQuickPlay,
 }: DockHandCardProps) {
   const { t } = useTranslation();
   const { handlers } = useCardPressDetail({ onClick: onTap, onDetail });
@@ -51,6 +55,10 @@ export function DockHandCard({
       disabled={arriving}
       aria-hidden={arriving || undefined}
       {...handlers}
+      onDoubleClick={onQuickPlay ?? handlers.onDoubleClick}
+      onKeyDown={(e) => {
+        if (!desktop || e.key !== 'Enter') handlers.onKeyDown(e);
+      }}
       onPointerEnter={(e) => {
         if (e.pointerType === 'mouse' && !arriving) onHover(true);
       }}

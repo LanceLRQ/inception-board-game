@@ -8,7 +8,7 @@ import { getCardImageUrl } from '../../../lib/cardImages';
 import { getCardName } from '../../../lib/cards';
 import { CardArt } from '../../CardArt';
 import { Dialog, DialogTitle } from '../../ui/dialog';
-import { mergePublicHistory, describeHistoryEvent } from './historyEntries';
+import { mergePublicHistory, groupPublicHistory, describeHistoryEvent } from './historyEntries';
 
 const LIVE_EVENT_KINDS = new Set([
   'card_played',
@@ -33,6 +33,7 @@ const HistoryContext = createContext<{
 } | null>(null);
 
 export function MatchHistoryButton() {
+  const { t } = useTranslation();
   const history = useContext(HistoryContext);
   if (!history) return null;
   return (
@@ -43,7 +44,7 @@ export function MatchHistoryButton() {
       data-testid="match-history-open"
     >
       <History size={16} aria-hidden />
-      历史记录
+      {t('board.history.open')}
     </button>
   );
 }
@@ -64,7 +65,7 @@ export function MatchRecentActivity() {
       {recent.length > 0 ? (
         <ol>
           {recent.map((event) => {
-            const entry = describeHistoryEvent(event, nicknameOf, (key) => t(key));
+            const entry = describeHistoryEvent(event, nicknameOf, t);
             return (
               <li key={`${event.stateID}:${event.index}`}>
                 {entry.text}
@@ -123,10 +124,24 @@ export function MatchHistoryProvider({
       active = false;
     };
   }, [open, loadHistory, retry]);
-  const events = useMemo(() => [...batches].reverse().flatMap((batch) => batch.events), [batches]);
+  const turns = useMemo(
+    () => groupPublicHistory(batches.flatMap((batch) => batch.events)),
+    [batches],
+  );
+  let remaining = limit;
+  const visibleTurns = [];
+  for (const turn of turns) {
+    if (remaining <= 0) break;
+    visibleTurns.push({ ...turn, events: turn.events.slice(0, remaining) });
+    remaining -= Math.max(1, turn.events.length);
+  }
   const history = useMemo(
     () => ({
-      recent: events.filter((event) => LIVE_EVENT_KINDS.has(event.kind)).slice(0, 8),
+      recent: [...batches]
+        .reverse()
+        .flatMap((batch) => batch.events)
+        .filter((event) => LIVE_EVENT_KINDS.has(event.kind))
+        .slice(0, 8),
       nicknameOf,
       open: () => {
         setLimit(100);
@@ -134,7 +149,7 @@ export function MatchHistoryProvider({
         setOpen(true);
       },
     }),
-    [events, nicknameOf, loadHistory],
+    [batches, nicknameOf, loadHistory],
   );
   return (
     <HistoryContext.Provider value={history}>
@@ -147,12 +162,12 @@ export function MatchHistoryProvider({
         data-testid="match-history"
       >
         <header className="shrink-0 border-b border-line p-5 pr-12">
-          <DialogTitle>本局历史记录</DialogTitle>
+          <DialogTitle>{t('board.history.title')}</DialogTitle>
         </header>
         <div className="min-h-0 overflow-y-auto p-5" data-testid="match-history-scroll">
-          {status === 'loading' && <p role="status">正在补读历史记录…</p>}
+          {status === 'loading' && <p role="status">{t('board.history.loading')}</p>}
           {status === 'incomplete' && (
-            <p className="mb-3 text-sm text-dim">部分早期记录不可用，以下显示已保存的公开记录。</p>
+            <p className="mb-3 text-sm text-dim">{t('board.history.incomplete')}</p>
           )}
           {status === 'error' && (
             <button
@@ -163,51 +178,70 @@ export function MatchHistoryProvider({
                 setRetry((n) => n + 1);
               }}
             >
-              历史加载失败，点击重试
+              {t('board.history.retry')}
             </button>
           )}
-          {events.length === 0 && status === 'ready' && (
-            <p className="text-sm text-dim">本局暂无公开记录。</p>
+          {turns.length === 0 && status === 'ready' && (
+            <p className="text-sm text-dim">{t('board.history.noEvents')}</p>
           )}
-          <ol className="space-y-4">
-            {events.slice(0, limit).map((event) => {
-              const entry = describeHistoryEvent(event, nicknameOf, (key) => t(key));
+          <div className="space-y-5">
+            {visibleTurns.map(({ start, phases, events }) => {
+              const title = start
+                ? describeHistoryEvent(start, nicknameOf, t).text
+                : t('board.history.unknownTurn');
+              const phaseSummary = [
+                ...new Set(phases.map((event) => describeHistoryEvent(event, nicknameOf, t).text)),
+              ].join(' · ');
               return (
-                <li
-                  key={`${event.stateID}:${event.index}`}
-                  className="border-b border-line pb-3 text-sm"
-                >
-                  <span className="text-xs text-dim">第 {event.stateID} 步</span>
-                  <p>{entry.text}</p>
-                  {entry.cards.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {entry.cards.map((card, i) => (
-                        <CardArt
-                          key={`${card}:${i}`}
-                          src={getCardImageUrl(card)}
-                          alt={getCardName(card)}
-                          trimBorder={false}
-                          className="h-20 w-auto rounded"
-                        />
-                      ))}
-                    </div>
+                <section key={start ? `${start.stateID}:${start.index}` : 'unknown'}>
+                  <h3 className="border-b border-line pb-2 text-sm font-semibold text-foreground">
+                    {title}
+                  </h3>
+                  {phaseSummary && <p className="mt-1 text-xs text-dim">{phaseSummary}</p>}
+                  {events.length > 0 && (
+                    <ol className="mt-2 space-y-3">
+                      {events.map((event) => {
+                        const entry = describeHistoryEvent(event, nicknameOf, t);
+                        return (
+                          <li key={`${event.stateID}:${event.index}`} className="text-sm">
+                            <p>{entry.text}</p>
+                            {entry.cards.length > 0 && (
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                {entry.cards.map((card, i) => (
+                                  <CardArt
+                                    key={`${card}:${i}`}
+                                    src={getCardImageUrl(card)}
+                                    alt={getCardName(card)}
+                                    trimBorder={false}
+                                    className="h-20 w-auto rounded"
+                                  />
+                                ))}
+                              </div>
+                            )}
+                            {entry.dice.map((row) => (
+                              <p key={row.player} className="mt-2 font-mono">
+                                {nicknameOf(row.player)} ·{' '}
+                                {t('diceGate.points', {
+                                  n: row.dice.join(t('diceGate.separator')),
+                                })}
+                              </p>
+                            ))}
+                          </li>
+                        );
+                      })}
+                    </ol>
                   )}
-                  {entry.dice.map((row) => (
-                    <p key={row.player} className="mt-2 font-mono">
-                      {nicknameOf(row.player)} · {row.dice.join('、')} 点
-                    </p>
-                  ))}
-                </li>
+                </section>
               );
             })}
-          </ol>
-          {events.length > limit && (
+          </div>
+          {(remaining < 0 || visibleTurns.length < turns.length) && (
             <button
               type="button"
               className="tabletop-secondary mt-4"
               onClick={() => setLimit((n) => n + 100)}
             >
-              查看更早记录
+              {t('board.history.older')}
             </button>
           )}
         </div>

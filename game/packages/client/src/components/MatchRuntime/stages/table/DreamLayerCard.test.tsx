@@ -138,6 +138,21 @@ describe('梦境层的占位者', () => {
 });
 
 describe('梦境层状态提示', () => {
+  it('心锁变化时重播脉冲，普通重渲染不重播，归零仍翻到开启的金库', () => {
+    render(row);
+    const die = () => layer().querySelector('.tabletop-layer-die');
+    expect(die()?.classList.contains('tabletop-layer-die-pulse')).toBe(false);
+    render({ ...row, heartLock: 1 });
+    const pulsing = die();
+    expect(pulsing?.classList.contains('tabletop-layer-die-pulse')).toBe(true);
+    render({ ...row, heartLock: 1, hasViewer: false });
+    expect(die()).toBe(pulsing);
+    render({ ...row, heartLock: 0, vaults: [hidden[0], gold] });
+    expect(die()).not.toBe(pulsing);
+    expect(die()?.classList.contains('tabletop-layer-die-pulse')).toBe(true);
+    expect(layer().dataset.flipped).toBe('true');
+  });
+
   it('本人所在层在正面和金库翻面都显示角标，离开后清除', () => {
     render(row);
     expect(layer().textContent).toContain('你在此层');

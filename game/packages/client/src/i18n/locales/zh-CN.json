@@ -304,6 +304,7 @@
     "saveFailed": "没能保存头像，请稍后再试"
   },
   "chat": {
+    "aria": "聊天",
     "toggle": "短语",
     "cooldown": "冷却中...{{seconds}}s",
     "title": "预设短语",
@@ -866,6 +867,7 @@
       "vaultStatus": "金库 {{n}}：{{status}}",
       "occupantOverflow": "同层玩家：{{names}}",
       "nameSeparator": "、",
+      "nightmareHidden": "梦魇未公开",
       "nightmareReady": "梦魇待命",
       "nightmareRevealed": "梦魇已揭示",
       "nightmareNamed": "梦魇 · {{name}}",
@@ -880,7 +882,68 @@
     "history": {
       "recent": "实时战报",
       "openAll": "全部历史",
-      "empty": "暂无关键动态"
+      "empty": "暂无关键动态",
+      "open": "历史记录",
+      "title": "本局历史记录",
+      "loading": "正在补读历史记录…",
+      "incomplete": "部分早期记录不可用，以下显示已保存的公开记录。",
+      "retry": "历史加载失败，点击重试",
+      "noEvents": "本局暂无公开记录。",
+      "older": "查看更早记录",
+      "turnStarted": "回合 {{turn}} · {{name}} 开始行动",
+      "unknownTurn": "回合未记录",
+      "system": "系统",
+      "players": "玩家",
+      "card": "卡牌",
+      "moves": {
+        "doDraw": "抽牌",
+        "skipDraw": "放弃抽牌",
+        "endActionPhase": "结束行动",
+        "doDiscard": "弃牌",
+        "skipDiscard": "跳过弃牌",
+        "rollDice": "掷骰",
+        "masterPeekBribeDecision": "决定是否派发贿赂牌",
+        "masterVaultDecision": "处理已打开的金库",
+        "peekerAcknowledge": "完成私密查看",
+        "dreamMasterMove": "移动",
+        "playRevive": "复活",
+        "respondUnlock": "响应解封",
+        "passResponse": "放弃响应",
+        "completeSetup": "完成开局布置",
+        "respond": "作出响应",
+        "play": "使用卡牌",
+        "other": "完成行动"
+      },
+      "events": {
+        "move": "{{name}} · {{action}}",
+        "useSkill": "发动 {{skill}}",
+        "phaseChanged": "进入{{phase}}阶段",
+        "cardsDrawn": "{{name}} 抽取 {{count}} 张牌",
+        "cardPlayed": "{{name}} 打出【{{card}}】",
+        "discard": "弃牌",
+        "remove": "移出游戏",
+        "cardOwner": "{{name}} {{count}} 张",
+        "cardOwners": "{{action}}（{{owners}}）",
+        "cardsReturned": "{{name}} 将 {{count}} 张牌放回牌库",
+        "cardsTransferred": "{{from}} 向 {{to}} 交出 {{count}} 张牌",
+        "vaultPeeked": "{{name}} 窥视{{layer}}金库",
+        "bribeDealt": "梦主向 {{name}} 派发 1 张贿赂牌",
+        "playerMoved": "{{name}} 从{{from}}移动至{{to}}",
+        "playerDied": "{{name}} 从{{layer}}进入迷失层{{cause}}",
+        "deathCause": "（被 {{name}} 击杀）",
+        "playerRevived": "{{name}} 在{{layer}}复活",
+        "heartLockChanged": "{{layer}}心锁 {{from}} → {{to}}",
+        "unlockSucceeded": "{{name}} 解封{{layer}}成功",
+        "unlockCanceled": "{{name}} 解封{{layer}}被抵消",
+        "vaultOpened": "{{name}} 打开{{layer}}金库 · {{content}}",
+        "nightmareRevealed": "{{layer}}翻开梦魇【{{card}}】",
+        "nightmareDiscarded": "{{layer}}的梦魇已弃置",
+        "characterRevealed": "{{name}} 翻开角色【{{card}}】",
+        "responseDone": "响应处理完毕",
+        "awaiting": "等待 {{names}} 响应",
+        "gameOver": "游戏结束 · {{faction}}阵营获胜 · {{reason}}",
+        "actionDone": "{{name}} 完成行动"
+      }
     },
     "activity": {
       "aria": "最新动态",
@@ -1227,11 +1290,23 @@
     },
     "response": {
       "title": "响应窗口",
-      "body": "{{name}} 打出【解封】尝试解锁第 {{layer}} 层。"
+      "body": "{{name}} 打出【解封】尝试解锁第 {{layer}} 层。",
+      "lockChange": "若无人抵消，心锁 {{from}} → {{to}}。",
+      "lockOpens": "心锁 {{from}} → {{to}}。若无人抵消，本层金库将开启。",
+      "noCard": "无解封牌，可直接放过",
+      "pass": "放过"
     },
     "dock": {
       "handCount": "手牌 {{n}}",
-      "commit": "打出 {{card}}"
+      "commit": "打出 {{card}}",
+      "myHand": "我的手牌",
+      "cardCount": "{{count}} 张",
+      "selected": "已选择 {{card}}",
+      "selectionHint": "点选手牌后操作，再点一次取消。",
+      "discardSelection": "选择 {{required}} 张弃牌，已选 {{selected}} 张。",
+      "details": "查看解析",
+      "discard": "弃掉 {{count}} 张",
+      "autoDraw": "自动抽牌"
     },
     "hand": {
       "state": {

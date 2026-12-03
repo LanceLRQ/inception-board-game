@@ -7,6 +7,7 @@ import {
   DialogFooter,
 } from '../../ui/dialog';
 import { useTranslation } from 'react-i18next';
+import { useEventSound } from '../../../hooks/useSoundEffect';
 import { LayerVaultInfo } from '../shared/LayerVaultInfo';
 import { Hourglass } from 'lucide-react';
 import { useUnlockResponse } from '../../UnlockResponse/useUnlockResponse';
@@ -23,10 +24,13 @@ interface ResponseWindowProps {
 export function ResponseWindow({ controller }: ResponseWindowProps) {
   const { view, viewerSeat } = controller;
   const state = computeUnlockResponseState(view, viewerSeat);
-  if (!view || !state.visible) return null;
-
   // 解封出牌时已记入本回合出牌记录，其他人的放过不会改变这次出牌的序号。
-  const key = `${view.matchId}:${viewerSeat}:${view.turnNumber}:${view.playedCardsThisTurn.length}`;
+  const key =
+    view && state.visible
+      ? `${view.matchId}:${viewerSeat}:${view.turnNumber}:${view.playedCardsThisTurn.length}`
+      : null;
+  useEventSound('response-alert', key);
+  if (key === null) return null;
   return <UnlockResponseDialog key={key} controller={controller} state={state} />;
 }
 
@@ -35,7 +39,7 @@ function UnlockResponseDialog({
   state,
 }: ResponseWindowProps & { readonly state: UnlockResponseBannerState }) {
   const { t } = useTranslation();
-  const { makeMove } = controller;
+  const { makeMove, view } = controller;
   const locked = useRef(false);
   const [submitted, setSubmitted] = useState(false);
   const submit = useCallback(
@@ -59,8 +63,16 @@ function UnlockResponseDialog({
     deadlineAt: controller.turn.deadlineAt,
   });
   const name = state.unlockerID ? controller.nicknameOf(state.unlockerID) : '—';
+  const locks = state.layer === null ? undefined : view?.layers[state.layer]?.heartLockValue;
+  const lockHint =
+    locks === undefined || locks <= 0
+      ? undefined
+      : t(locks === 1 ? 'desktop.response.lockOpens' : 'desktop.response.lockChange', {
+          from: locks,
+          to: locks - 1,
+        });
   const sub = !state.canCancel
-    ? t('response.noCard')
+    ? t('desktop.response.noCard')
     : remainingSec === null
       ? t('response.noTimer')
       : t('response.countdown', { seconds: remainingSec });
@@ -74,7 +86,7 @@ function UnlockResponseDialog({
     >
       {fraction !== null && (
         <i
-          className="absolute left-0 top-0 h-0.5 bg-acc transition-[width] duration-1000 ease-linear"
+          className={`absolute left-0 top-0 h-0.5 transition-[width] duration-1000 ease-linear ${state.canCancel ? 'bg-acc' : 'bg-line'}`}
           style={{ width: `${Math.round(fraction * 100)}%` }}
           data-testid="unlock-response-progress"
         />
@@ -85,8 +97,8 @@ function UnlockResponseDialog({
           {t('desktop.response.body', { name, layer: state.layer ?? '?' })}
         </DialogDescription>
       </DialogHeader>
-      {state.layer !== null && controller.view && (
-        <LayerVaultInfo view={controller.view} layer={state.layer} />
+      {state.layer !== null && view && (
+        <LayerVaultInfo view={view} layer={state.layer} lockHint={lockHint} />
       )}
       <DialogFooter>
         <button
@@ -94,7 +106,7 @@ function UnlockResponseDialog({
           disabled={submitted || !state.canCancel}
           onClick={() => void submit('respondCancelUnlock', [])}
           data-testid="unlock-response-cancel"
-          className="tabletop-primary"
+          className={state.canCancel ? 'tabletop-primary' : 'tabletop-secondary'}
         >
           {t('response.play')}
         </button>
@@ -103,13 +115,13 @@ function UnlockResponseDialog({
           disabled={submitted}
           onClick={() => void submit('passResponse', [])}
           data-testid="unlock-response-pass"
-          className="tabletop-secondary"
+          className={state.canCancel ? 'tabletop-secondary' : 'tabletop-primary'}
         >
-          {t('response.pass')}
+          {t('desktop.response.pass')}
         </button>
       </DialogFooter>
       <p className="mt-2 flex items-center gap-1 font-mono text-xs text-dim">
-        <Hourglass className="size-3 shrink-0" aria-hidden />
+        {state.canCancel && <Hourglass className="size-3 shrink-0" aria-hidden />}
         {sub}
       </p>
     </Dialog>

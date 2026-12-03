@@ -2,15 +2,26 @@
 // 移层、击杀与复活、心锁变化、金库打开、掷骰结果。每个动作配一行说明（读屏也会念）。
 // 「减少动效」开启时不播飞行与闪烁，只显示说明。起止点见 anchors.ts。
 
-import { useContext, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion, useReducedMotionConfig } from 'framer-motion';
 import { Eye, Footprints, HeartPulse, Lock, Skull, Vault } from 'lucide-react';
 import { Die3D } from '../../Die/Die3D';
 import { getCardImageUrl } from '../../../lib/cardImages';
 import { getCardName } from '../../../lib/cards';
-import type { MatchSource } from '../../../match/matchSource';
+import { getAudioManager, shouldPlay, type SoundKey } from '../../../lib/audio';
+import { useAudioStore } from '../../../stores/useAudioStore';
+import { useEventSound } from '../../../hooks/useSoundEffect';
 import { CardArt } from '../../CardArt';
+import type { MatchController } from '../controllerTypes';
+import { awaitedKey } from '../response/awaitedResponse';
 import {
   DECK_SELECTORS,
   DISCARD_SELECTORS,
@@ -31,19 +42,61 @@ import { FxPlaybackContext } from './useFxPlayer';
 /** 一个动作里最多飞几张牌（再多也只是更密，不更清楚） */
 const MAX_FLYING = 4;
 const CARD_BACK = 'action_back';
+const CUE_SOUNDS: Partial<Record<FxCue['kind'], SoundKey>> = {
+  draw: 'card-draw',
+  play: 'card-play',
+  lock: 'heart-lock',
+  vault: 'vault-open',
+  died: 'player-died',
+};
 
 interface MatchFxProps {
-  readonly source: MatchSource;
-  readonly nicknameOf: (playerID: string) => string;
+  readonly controller: MatchController;
   /** 桌面布局：说明条骑在舞台与底部坞的分界线上；否则收在舞台区下沿内侧 */
   readonly straddle: boolean;
 }
 
-export function MatchFx({ source, nicknameOf, straddle }: MatchFxProps) {
+export function MatchFx({ controller, straddle }: MatchFxProps) {
+  const { viewerSeat, nicknameOf, turn, view, winner } = controller;
   const { playing } = useContext(FxPlaybackContext);
   const reduced = useReducedMotionConfig() === true;
-  const caption = useCaption(playing?.cue ?? null, source.seat, nicknameOf);
+  const caption = useCaption(playing?.cue ?? null, viewerSeat, nicknameOf);
   const captionStyle = useCaptionStyle(caption, straddle);
+  const cue = playing?.cue;
+  const sound =
+    cue &&
+    (cue.kind !== 'draw' || cue.player === viewerSeat) &&
+    (cue.kind !== 'lock' || cue.to < cue.from)
+      ? (CUE_SOUNDS[cue.kind] ?? null)
+      : null;
+  const ownTurn =
+    view && turn.isMine && turn.number > 0 && !winner
+      ? `${view.matchId}:${viewerSeat}:${turn.number}`
+      : null;
+  const reaction =
+    view && !winner
+      ? (awaitedKey(controller.response.awaited, turn.number) ??
+        (turn.awaiting?.mine ? `${turn.number}:${view.pendingDiceRoll?.id ?? 'decision'}` : null))
+      : null;
+  useEventSound('turn-start', ownTurn);
+  useEventSound(sound, playing?.id ?? null);
+  useEventSound(
+    'response-alert',
+    reaction === null ? null : `${view?.matchId}:${viewerSeat}:${reaction}`,
+  );
+
+  useEffect(() => {
+    if (typeof AudioContext !== 'function') return;
+    const prepare = (e: Event) => {
+      if (e.isTrusted && shouldPlay(useAudioStore.getState())) getAudioManager().prepareSynthesis();
+    };
+    window.addEventListener('click', prepare, true);
+    window.addEventListener('keydown', prepare, true);
+    return () => {
+      window.removeEventListener('click', prepare, true);
+      window.removeEventListener('keydown', prepare, true);
+    };
+  }, []);
 
   return (
     <div
@@ -56,7 +109,7 @@ export function MatchFx({ source, nicknameOf, straddle }: MatchFxProps) {
         <CueAnimation
           key={playing.id}
           playing={playing}
-          viewer={source.seat}
+          viewer={viewerSeat}
           nicknameOf={nicknameOf}
         />
       )}

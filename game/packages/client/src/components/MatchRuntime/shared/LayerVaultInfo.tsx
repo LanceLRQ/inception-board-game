@@ -5,10 +5,12 @@ export function LayerVaultInfo({
   view,
   layer,
   peek = false,
+  lockHint,
 }: {
   view: Pick<MatchView, 'layers' | 'knownVaults' | 'vaults'>;
   layer: number;
   peek?: boolean;
+  lockHint?: string;
 }) {
   const { t } = useTranslation();
   const locks = view.layers[layer]?.heartLockValue;
@@ -24,7 +26,7 @@ export function LayerVaultInfo({
   }
   return (
     <span className="flex flex-wrap gap-x-2 text-xs leading-relaxed text-dim">
-      {locks !== undefined && <span>{t('response.locksLeft', { count: locks })}</span>}
+      {locks !== undefined && <span>{lockHint ?? t('response.locksLeft', { count: locks })}</span>}
       <span>
         {t(`response.${status}`, { content: content && t(`board.tower.vaultContent.${content}`) })}
       </span>

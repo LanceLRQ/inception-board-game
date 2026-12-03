@@ -68,12 +68,16 @@ export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCa
   const face = vault ? vaultFaces[vault.contentType] : 'vault_back';
   const vaultName = getCardName(face);
   const layerNumber = t('board.tower.layerNumber', { layer: row.layer });
+  const [lock, setLock] = useState({ value: row.heartLock, changed: false });
+  if (lock.value !== row.heartLock) setLock({ value: row.heartLock, changed: true });
   const brokenLock = row.heartLock === 0;
   const heartLockLabel = brokenLock
     ? t('board.tower.heartLockBroken')
     : t('board.tower.heartLock', { n: row.heartLock });
   const nightmareCardId = row.nightmare?.cardId;
-  const nightmareLabel = nightmareCardId ? getCardName(nightmareCardId) : '梦魇未公开';
+  const nightmareLabel = nightmareCardId
+    ? getCardName(nightmareCardId)
+    : t('board.tower.nightmareHidden');
   const vaultStatus = (item: (typeof row.vaults)[number] | undefined) =>
     item?.opened
       ? t('board.tower.vaultPublic')
@@ -169,7 +173,10 @@ export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCa
         )}
       </div>
       <span
-        className="tabletop-layer-die"
+        key={row.heartLock}
+        className={
+          lock.changed ? 'tabletop-layer-die tabletop-layer-die-pulse' : 'tabletop-layer-die'
+        }
         data-broken={brokenLock || undefined}
         role="img"
         title={heartLockLabel}

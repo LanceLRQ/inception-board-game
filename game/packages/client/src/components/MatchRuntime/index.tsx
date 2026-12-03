@@ -72,7 +72,7 @@ export function MatchRuntime({ source, topRight, onRestart }: MatchRuntimeProps)
               />
             )}
             <DiceGatePanel controller={controller} />
-            <MatchFx source={source} nicknameOf={controller.nicknameOf} straddle={isDesktop} />
+            <MatchFx controller={controller} straddle={isDesktop} />
             <MatchDialogs controller={controller} />
             <MatchAssetGate entry={controller.entryAssets} />
           </div>

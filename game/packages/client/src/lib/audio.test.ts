@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   AudioManager,
   SOUND_CATALOG,
@@ -86,6 +86,8 @@ function makeFakeAudioFactory(opts: { playShouldReject?: boolean } = {}) {
 }
 
 describe('AudioManager', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('is a no-op when muted', () => {
     const { factory, created } = makeFakeAudioFactory();
     const m = new AudioManager({ factory });
@@ -151,5 +153,63 @@ describe('AudioManager', () => {
     expect(m.cachedKeys.length).toBe(0);
     expect(created[0]!.pause).toHaveBeenCalled();
     expect(created[1]!.pause).toHaveBeenCalled();
+  });
+
+  it('合成音效在没有 AudioContext 时静默降级，无需加载 MP3', () => {
+    vi.stubGlobal('AudioContext', undefined);
+    const warn = vi.fn();
+    const { factory, created } = makeFakeAudioFactory();
+    const manager = new AudioManager({ factory, warn });
+    expect(() => manager.play('heart-lock', { volume: 0.7, muted: false })).not.toThrow();
+    expect(created).toHaveLength(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('合成音效共用一个上下文，并随音量与静音控制衰减和停止创建', () => {
+    const start = vi.fn();
+    const stop = vi.fn();
+    const ramp = vi.fn();
+    const close = vi.fn().mockResolvedValue(undefined);
+    const mockContext = vi.fn(function () {
+      return {
+        state: 'running',
+        currentTime: 2,
+        destination: {},
+        createOscillator: () => ({ frequency: { value: 0 }, connect: vi.fn(), start, stop }),
+        createGain: () => ({
+          gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: ramp },
+          connect: vi.fn(),
+        }),
+        close,
+      };
+    });
+    vi.stubGlobal('AudioContext', mockContext);
+    const manager = new AudioManager();
+    manager.play('heart-lock', { volume: 1, muted: true });
+    manager.play('heart-lock', { volume: 0, muted: false });
+    expect(mockContext).not.toHaveBeenCalled();
+    manager.play('heart-lock', { volume: 0.75, muted: false });
+    manager.play('heart-lock', { volume: 0.25, muted: false });
+    expect(mockContext).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(ramp.mock.calls[0]?.[0]).toBeCloseTo(ramp.mock.calls[2]![0] * 3);
+    manager.dispose();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('浏览器拒绝恢复合成音效时静默降级', async () => {
+    const resume = vi.fn().mockRejectedValue(new Error('autoplay blocked'));
+    const createOscillator = vi.fn();
+    vi.stubGlobal('AudioContext', function () {
+      return { state: 'suspended', resume, createOscillator };
+    });
+    const warn = vi.fn();
+    const manager = new AudioManager({ warn });
+    expect(() => manager.play('turn-start', { volume: 1, muted: false })).not.toThrow();
+    await Promise.resolve();
+    expect(resume).toHaveBeenCalledOnce();
+    expect(createOscillator).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
   });
 });
