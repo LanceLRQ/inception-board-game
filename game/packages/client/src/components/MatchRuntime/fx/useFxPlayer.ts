@@ -3,6 +3,7 @@
 
 import { createContext, useEffect, useState } from 'react';
 import type { EventFeed } from '../../../match/eventFeed';
+import { deriveCueTarget } from './pixi/pixiFxMath';
 import { cuesFromEvents } from './cues';
 import { EMPTY_FX_QUEUE, enqueueCues, finishCue, startNext, type FxQueueState } from './fxQueue';
 
@@ -15,9 +16,13 @@ export function useFxPlayer(feed: EventFeed, showDiceDemo: boolean): FxQueueStat
     () =>
       feed.subscribe((batch) => {
         // 正式牌桌在掷骰弹层揭点。只有独立的演示事件需要动画层播放骰子。
-        const cues = cuesFromEvents(batch.events).filter(
-          (cue) => cue.kind !== 'dice' || showDiceDemo,
-        );
+        const actions = cuesFromEvents(batch.events);
+        const cues = actions
+          .filter((cue) => cue.kind !== 'dice' || showDiceDemo)
+          .map((cue) => {
+            const target = deriveCueTarget(cue, actions);
+            return target ? { ...cue, target } : cue;
+          });
         if (cues.length > 0) setState((s) => startNext(enqueueCues(s, cues)));
       }),
     [feed, showDiceDemo],

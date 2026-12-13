@@ -2,7 +2,7 @@
 // 桌面所有主题的中央舞台与移动层塔共用；数据都来自公开信息（牌库只有张数，弃牌堆与本回合出牌整堆公开）。
 // 样式钩子类名：ms-pile（含 -card / -label）。
 
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../../lib/utils';
 import { getCardImageUrl } from '../../../lib/cardImages';
@@ -19,6 +19,17 @@ interface PileRowProps {
   /** 小号（移动层塔）：牌更矮、不显示进度条 */
   readonly small?: boolean;
   readonly className?: string;
+}
+
+export function deckStackLayers(remaining: number, total: number): number {
+  if (remaining <= 0) return 0;
+  return Math.min(5, Math.ceil((remaining * 5) / Math.max(total, remaining)));
+}
+
+export function playedCardTilt(cardId: string, index: number): number {
+  let hash = 0;
+  for (const char of cardId) hash = (hash * 31 + char.charCodeAt(0)) % 101;
+  return (((hash + index * 43) % 101) - 50) / 10;
 }
 
 /** 本回合出牌区最多摆几张；更早的折叠成「+N」 */
@@ -41,7 +52,7 @@ export function PileRow({ deck, piles, onOpenCard, small = false, className }: P
   const { shown, folded } = playedStrip(piles.played);
   const percent = deck.total > 0 ? Math.round((deck.remaining / deck.total) * 100) : 0;
   const cardCls = cn(
-    'ms-pile-card relative block aspect-[745/1040] shrink-0 overflow-hidden',
+    'ms-pile-card relative block aspect-[745/1040] shrink-0',
     small ? 'h-9' : 'h-[clamp(36px,13cqh,56px)]',
   );
 
@@ -53,8 +64,18 @@ export function PileRow({ deck, piles, onOpenCard, small = false, className }: P
         role="group"
         aria-label={t('board.piles.drawAria', { n: deck.remaining })}
       >
-        <span className={cardCls} aria-hidden>
-          <CardArt src={getCardImageUrl('action_back')} className="size-full" />
+        <span
+          className={cn(cardCls, 'tabletop-stack', !deck.remaining && 'ms-pile-empty')}
+          style={{ '--layers': deckStackLayers(deck.remaining, deck.total) } as CSSProperties}
+          aria-hidden
+        >
+          {deck.remaining > 0 && (
+            <CardArt
+              src={getCardImageUrl('action_back')}
+              className="size-full"
+              trimBorder={false}
+            />
+          )}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="ms-pile-label">{t('board.piles.draw')}</span>
@@ -86,10 +107,13 @@ export function PileRow({ deck, piles, onOpenCard, small = false, className }: P
         title={topName}
       >
         <span
-          className={cn(cardCls, 'tabletop-discard-art', top === null && 'ms-pile-empty')}
+          className={cn(cardCls, 'tabletop-stack tabletop-discard-art', !top && 'ms-pile-empty')}
+          style={{ '--layers': deckStackLayers(piles.discard.length, deck.total) } as CSSProperties}
           aria-hidden
         >
-          {top !== null && <CardArt src={getCardImageUrl(top)} className="size-full" />}
+          {top !== null && (
+            <CardArt src={getCardImageUrl(top)} className="size-full" trimBorder={false} />
+          )}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="tabletop-discard-meta">
@@ -121,29 +145,39 @@ export function PileRow({ deck, piles, onOpenCard, small = false, className }: P
         ) : (
           <span className="tabletop-played-strip flex min-w-0 items-center">
             {folded > 0 && <span className="mr-1 font-mono text-[10px] text-faint">+{folded}</span>}
-            {shown.map((id, i) =>
-              small ? (
-                // 小号放不下 44×44 的命中区：只展示，不单独点开
+            {shown.map((id, i) => {
+              const name = getCardName(id);
+              const art = (
                 <span
-                  key={`${id}-${i}`}
-                  className={cn(cardCls, i > 0 && '-ml-3', 'ms-card')}
-                  title={getCardName(id)}
+                  className={cn(cardCls, 'ms-card')}
+                  style={
+                    { '--played-tilt': `${playedCardTilt(id, folded + i)}deg` } as CSSProperties
+                  }
                 >
-                  <CardArt src={getCardImageUrl(id)} alt={getCardName(id)} className="size-full" />
+                  <CardArt
+                    src={getCardImageUrl(id)}
+                    alt={small ? name : ''}
+                    className="size-full"
+                    trimBorder={false}
+                  />
+                </span>
+              );
+              return small ? (
+                <span key={`${id}-${folded + i}`} title={name}>
+                  {art}
                 </span>
               ) : (
                 <button
-                  key={`${id}-${i}`}
+                  key={`${id}-${folded + i}`}
                   type="button"
-                  className={cn(cardCls, i > 0 && '-ml-3', 'ms-card')}
-                  title={getCardName(id)}
-                  aria-label={getCardName(id)}
+                  title={name}
+                  aria-label={name}
                   onClick={() => onOpenCard(id)}
                 >
-                  <CardArt src={getCardImageUrl(id)} className="size-full" />
+                  {art}
                 </button>
-              ),
-            )}
+              );
+            })}
           </span>
         )}
       </div>

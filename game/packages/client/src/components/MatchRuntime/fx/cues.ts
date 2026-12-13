@@ -12,7 +12,12 @@ export type FxCue =
       readonly count: number;
       readonly cards: readonly string[] | null;
     }
-  | { readonly kind: 'play'; readonly player: string; readonly card: string }
+  | {
+      readonly kind: 'play';
+      readonly player: string;
+      readonly card: string;
+      readonly target?: string;
+    }
   /** 弃牌：player 为 null 表示不是从谁手里弃的（翻开的牌库顶等） */
   | { readonly kind: 'discard'; readonly player: string | null; readonly cards: readonly string[] }
   | {

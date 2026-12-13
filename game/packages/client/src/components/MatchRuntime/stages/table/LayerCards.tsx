@@ -1,4 +1,4 @@
-// 牌桌中央的梦境层：一层到四层从左到右横排成卡片，迷失层是下方一条灰色长条
+// 牌桌中央的梦境层：一层到四层从左到右横排成卡片，迷失层是下方的暗槽
 // 所有主题的中央舞台共用这套结构，配色与装饰由各主题的皮肤样式决定（ms-dreamcard）。
 
 import { useTranslation } from 'react-i18next';
@@ -49,6 +49,7 @@ function LostStrip({
       className="ms-dreamcard relative isolate flex shrink-0 items-center gap-2 overflow-hidden px-2 py-1"
     >
       <CardArt
+        trimBorder={false}
         src={getCardImageUrl(row.dreamCardId)}
         className="ms-card aspect-[745/1040] h-8 shrink-0"
       />
@@ -58,7 +59,7 @@ function LostStrip({
         aria-pressed={focus}
         aria-label={t('desktop.board.focusLayer', { layer: 0, name: t('board.layerName.0') })}
         data-testid="layer-focus-0"
-        className="flex shrink-0 items-baseline gap-1.5 after:absolute after:inset-0 after:content-['']"
+        className="flex shrink-0 items-center gap-1.5 min-h-11"
       >
         <span className="font-mono text-[10px] tracking-[.14em]">L0</span>
         <span className="font-heading text-[12px] font-bold tracking-[.1em] whitespace-nowrap">

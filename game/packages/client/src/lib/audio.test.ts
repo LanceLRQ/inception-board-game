@@ -4,6 +4,8 @@ import {
   SOUND_CATALOG,
   clampVolume,
   computeEffectiveVolume,
+  perceptualGain,
+  pitchRatioForVariation,
   shouldPlay,
 } from './audio.js';
 
@@ -211,5 +213,124 @@ describe('AudioManager', () => {
     expect(resume).toHaveBeenCalledOnce();
     expect(createOscillator).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('拟音混音', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('按平方曲线映射并限制增益', () => {
+    expect([NaN, -1, 0, 0.25, 0.5, 1, 2].map(perceptualGain)).toEqual([
+      0, 0, 0, 0.0625, 0.25, 1, 1,
+    ]);
+  });
+
+  it('音高微调在半音域内对称并限制种子范围', () => {
+    expect(pitchRatioForVariation(0)).toBe(1);
+    expect(pitchRatioForVariation(1)).toBeCloseTo(1.05, 2);
+    expect(pitchRatioForVariation(-1) * pitchRatioForVariation(1)).toBeCloseTo(1, 9);
+    expect(pitchRatioForVariation(2, 12)).toBe(2);
+    expect(pitchRatioForVariation(-2, 12)).toBe(0.5);
+  });
+
+  function mixer() {
+    const param = () => ({
+      value: 0,
+      setValueAtTime: vi.fn(),
+      linearRampToValueAtTime: vi.fn(),
+      exponentialRampToValueAtTime: vi.fn(),
+    });
+    const node = () => ({ connect: vi.fn(), disconnect: vi.fn() });
+    const voice = () => ({
+      ...node(),
+      start: vi.fn(),
+      stop: vi.fn(),
+      onended: null as (() => void) | null,
+    });
+    const compressor = {
+      ...node(),
+      threshold: param(),
+      knee: param(),
+      ratio: param(),
+      attack: param(),
+      release: param(),
+    };
+    const context = {
+      state: 'running',
+      currentTime: 1,
+      sampleRate: 44100,
+      destination: {},
+      createDynamicsCompressor: vi.fn(() => compressor),
+      createGain: vi.fn(() => ({ ...node(), gain: param() })),
+      createOscillator: vi.fn(() => ({ ...voice(), frequency: param() })),
+      createBuffer: vi.fn(() => ({ getChannelData: () => new Float32Array(44100) })),
+      createBufferSource: vi.fn(voice),
+      createBiquadFilter: vi.fn(() => ({ ...node(), frequency: param(), type: '' })),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.stubGlobal('AudioContext', function () {
+      return context;
+    });
+    return { manager: new AudioManager(), context, compressor };
+  }
+
+  it('抽牌与拍牌共用噪声、感知增益总线和压缩器，释放时断开总线', () => {
+    const { manager, context, compressor } = mixer();
+    manager.play('card-draw', { muted: false, volume: 0.5 });
+    const bus = context.createGain.mock.results[0]!.value;
+    expect(bus.gain.value).toBe(0.25);
+    manager.play('card-play', { muted: false, volume: 0.75 });
+    expect(bus.gain.value).toBe(0.5625);
+    expect(bus.connect).toHaveBeenCalledWith(compressor);
+    expect(compressor.connect).toHaveBeenCalledWith(context.destination);
+    expect(compressor.ratio.value).toBeGreaterThan(1);
+    expect(context.createDynamicsCompressor).toHaveBeenCalledOnce();
+    expect(context.createBuffer).toHaveBeenCalledOnce();
+    expect(context.createBiquadFilter.mock.results.map(({ value }) => value.type)).toEqual([
+      'bandpass',
+      'highpass',
+      'bandpass',
+      'lowpass',
+    ]);
+    for (const { value } of context.createGain.mock.results.slice(1)) {
+      expect(value.connect).toHaveBeenCalledWith(bus);
+    }
+    manager.dispose();
+    expect(bus.disconnect).toHaveBeenCalledOnce();
+    expect(compressor.disconnect).toHaveBeenCalledOnce();
+    expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['card-draw', 1, 2],
+    ['card-play', 2, 2],
+    ['heart-lock', 3, 2],
+    ['vault-open', 5, 2],
+    ['player-died', 2, 1],
+    ['turn-start', 6, 0],
+    ['response-alert', 4, 0],
+  ] as const)('%s 的各层按时启停并断开全部临时节点', (key, tones, noises) => {
+    const { manager, context } = mixer();
+    manager.play(key, { volume: 1, muted: false });
+    const oscillators = context.createOscillator.mock.results;
+    const buffers = context.createBufferSource.mock.results;
+    expect(oscillators).toHaveLength(tones);
+    expect(buffers).toHaveLength(noises);
+    expect(context.createBiquadFilter).toHaveBeenCalledTimes(noises);
+    for (const { value } of [...oscillators, ...buffers]) {
+      expect(value.start).toHaveBeenCalledOnce();
+      expect(value.stop.mock.calls[0][0]).toBeGreaterThan(value.start.mock.calls[0][0]);
+      value.onended();
+      expect(value.disconnect).toHaveBeenCalledOnce();
+    }
+    for (const { value } of context.createBiquadFilter.mock.results) {
+      expect(value.frequency.exponentialRampToValueAtTime).toHaveBeenCalledOnce();
+      expect(value.disconnect).toHaveBeenCalledOnce();
+    }
+    for (const { value } of context.createGain.mock.results.slice(1)) {
+      expect(value.gain.exponentialRampToValueAtTime).toHaveBeenCalledOnce();
+      expect(value.disconnect).toHaveBeenCalledOnce();
+    }
+    manager.dispose();
   });
 });

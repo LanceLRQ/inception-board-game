@@ -112,6 +112,11 @@ describe('桌面手牌快捷操作', () => {
     act(() => target.dispatchEvent(e));
     return e.defaultPrevented;
   }
+  function pointer(type: string, clientY: number, index = 0) {
+    const event = new PointerEvent(type, { bubbles: true, pointerType: 'mouse', clientY });
+    act(() => card(index).dispatchEvent(event));
+  }
+
   function doubleClick(index: number) {
     act(() => card(index).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
   }
@@ -178,6 +183,63 @@ describe('桌面手牌快捷操作', () => {
     document.querySelector<HTMLButtonElement>('[data-testid="action-end"]')!.focus();
     expect(press('Enter')).toBe(false);
     expect(commit).not.toHaveBeenCalled();
+  });
+
+  it('拖过阈值后松手只出一次，移动取消长按', () => {
+    vi.useFakeTimers();
+    render();
+    pointer('pointerdown', 300);
+    pointer('pointermove', 210);
+    expect(card(0).dataset.dragging).toBe('ready');
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    pointer('pointerup', 210);
+    pointer('lostpointercapture', 210);
+    expect(open).not.toHaveBeenCalled();
+    expect(commit.mock.calls).toEqual([['action_shoot']]);
+    expect(selected()).toBeUndefined();
+    expect(card(0).dataset.dragging).toBeUndefined();
+  });
+
+  it('越线又收回或系统取消时不出牌、不误选', () => {
+    render();
+    pointer('pointerdown', 200);
+    pointer('pointermove', 100);
+    pointer('pointermove', 175);
+    expect(card(0).dataset.dragging).toBe('moving');
+    pointer('pointerup', 175);
+    pointer('pointerdown', 200);
+    pointer('pointermove', 100);
+    pointer('pointercancel', 100);
+    expect(card(0).dataset.dragging).toBeUndefined();
+    expect(commit).not.toHaveBeenCalled();
+    expect(selected()).toBeUndefined();
+  });
+
+  it('长按打开详情后再拖动不会出牌，下一次单击仍可选牌', () => {
+    vi.useFakeTimers();
+    render();
+    pointer('pointerdown', 200);
+    act(() => vi.advanceTimersByTime(2000));
+    pointer('pointermove', 60);
+    pointer('pointerup', 60);
+    expect(open.mock.calls).toEqual([['action_shoot']]);
+    expect(commit).not.toHaveBeenCalled();
+    pointer('pointerdown', 200);
+    pointer('pointerup', 200);
+    expect(card(0).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('不可打的牌与移动端手牌不响应拖拽', () => {
+    for (const mobile of [false, true]) {
+      render(controller, mobile);
+      const index = mobile ? 0 : 2;
+      pointer('pointerdown', 200, index);
+      pointer('pointermove', 60, index);
+      expect(card(index).dataset.dragging).toBeUndefined();
+      pointer('pointerup', 60, index);
+    }
+    expect(commit).not.toHaveBeenCalled();
+    expect(selected()).toBeUndefined();
   });
 
   it('双击直接打出可打牌，无法打出的牌仍能查看解析', () => {

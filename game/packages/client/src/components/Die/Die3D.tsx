@@ -43,15 +43,37 @@ export function Die3D({ value, kind = 'combat', size = 48, seconds = 0.7, spin =
     <span
       role="img"
       aria-label={label}
-      className="inline-block"
+      className="relative inline-block"
       style={{ width: size, height: size, perspective: size * 6 }}
     >
       <motion.span
+        aria-hidden
+        className="absolute inset-x-0 bottom-0 rounded-full"
+        style={{ height: '19%', background: 'var(--ms-bg)', filter: 'blur(3px)' }}
+        initial={seconds > 0 && { opacity: 0.08, y: '65%' }}
+        animate={{ opacity: seconds ? [0.08, 0.4, 0.15, 0.36, 0.24, 0.32] : 0.32, y: '65%' }}
+        transition={{ duration: seconds, times: [0, 0.5, 0.64, 0.78, 0.86, 1] }}
+      />
+      <motion.span
         className="relative block size-full"
         style={{ transformStyle: 'preserve-3d' }}
-        initial={{ rotateX: end.x + 360 * spin + 45, rotateY: end.y - 360 * spin - 30 }}
-        animate={{ rotateX: end.x, rotateY: end.y }}
-        transition={{ duration: seconds, ease: [0.2, 0.7, 0.3, 1] }}
+        initial={
+          seconds > 0 && { rotateX: end.x + 360 * spin + 45, rotateY: end.y - 360 * spin - 30 }
+        }
+        animate={{
+          rotateX: end.x,
+          rotateY: end.y,
+          y: seconds ? [0, -size * 0.36, 0, -size * 0.17, 0, -size * 0.06, 0] : 0,
+        }}
+        transition={{
+          duration: seconds,
+          ease: [0.2, 0.7, 0.3, 1],
+          y: {
+            duration: seconds,
+            times: [0, 0.2, 0.5, 0.64, 0.78, 0.86, 1],
+            ease: ['easeOut', 'easeIn', 'easeOut', 'easeIn', 'easeOut', 'easeIn'],
+          },
+        }}
       >
         {CUBE_FACES.map((face) => (
           <span

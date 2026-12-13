@@ -52,6 +52,8 @@
     "visibilityPublic": "公开",
     "visibilityPrivate": "私密",
     "seriesRounds": "{{count}} 局",
+    "seriesRounds_one": "{{count}} 局",
+    "seriesRounds_other": "{{count}} 局",
     "roomCode": "房间码",
     "players": "玩家",
     "nicknameLabel": "先给自己起个名字",
@@ -207,7 +209,33 @@
   "achievements": {
     "title": "成就",
     "empty": "还没有解锁成就。",
-    "loadFailed": "成就加载失败。"
+    "loadFailed": "成就加载失败。",
+    "items": {
+      "first_kill": {
+        "name": "首杀",
+        "description": "本局至少击杀 1 名玩家"
+      },
+      "unlock_master": {
+        "name": "解锁大师",
+        "description": "单局成功解封 5 次或以上"
+      },
+      "rich_kingdom": {
+        "name": "富可敌国",
+        "description": "单局收到 3 张贿赂且不是背叛者"
+      },
+      "double_agent": {
+        "name": "双面间谍",
+        "description": "作为背叛者（贿赂转阵营）成功让梦主阵营获胜"
+      },
+      "blitzkrieg": {
+        "name": "闪电战",
+        "description": "盗梦者阵营在 10 回合内获胜（阵营成就）"
+      },
+      "unbreakable": {
+        "name": "不屈不挠",
+        "description": "单局被击杀 3 次或以上仍获胜"
+      }
+    }
   },
   "replay": {
     "title": "对局回放",
@@ -236,6 +264,11 @@
   "settings": {
     "title": "设置",
     "appearance": "外观",
+    "graphics": {
+      "label": "牌桌画质",
+      "high": "高画质",
+      "standard": "标准"
+    },
     "appearanceScope": "站点主题与装饰效果仅作用于非对局页面；对局牌桌固定使用暗色现代牌桌，『减少动效』全站生效。",
     "theme": "站点主题",
     "nickname": "昵称",
@@ -919,13 +952,21 @@
         "useSkill": "发动 {{skill}}",
         "phaseChanged": "进入{{phase}}阶段",
         "cardsDrawn": "{{name}} 抽取 {{count}} 张牌",
+        "cardsDrawn_one": "{{name}} 抽取 {{count}} 张牌",
+        "cardsDrawn_other": "{{name}} 抽取 {{count}} 张牌",
         "cardPlayed": "{{name}} 打出【{{card}}】",
         "discard": "弃牌",
         "remove": "移出游戏",
         "cardOwner": "{{name}} {{count}} 张",
+        "cardOwner_one": "{{name}} {{count}} 张",
+        "cardOwner_other": "{{name}} {{count}} 张",
         "cardOwners": "{{action}}（{{owners}}）",
         "cardsReturned": "{{name}} 将 {{count}} 张牌放回牌库",
+        "cardsReturned_one": "{{name}} 将 {{count}} 张牌放回牌库",
+        "cardsReturned_other": "{{name}} 将 {{count}} 张牌放回牌库",
         "cardsTransferred": "{{from}} 向 {{to}} 交出 {{count}} 张牌",
+        "cardsTransferred_one": "{{from}} 向 {{to}} 交出 {{count}} 张牌",
+        "cardsTransferred_other": "{{from}} 向 {{to}} 交出 {{count}} 张牌",
         "vaultPeeked": "{{name}} 窥视{{layer}}金库",
         "bribeDealt": "梦主向 {{name}} 派发 1 张贿赂牌",
         "playerMoved": "{{name}} 从{{from}}移动至{{to}}",
@@ -1308,11 +1349,15 @@
       "commit": "打出 {{card}}",
       "myHand": "我的手牌",
       "cardCount": "{{count}} 张",
+      "cardCount_one": "{{count}} 张",
+      "cardCount_other": "{{count}} 张",
       "selected": "已选择 {{card}}",
       "selectionHint": "点选手牌后操作，再点一次取消。",
       "discardSelection": "选择 {{required}} 张弃牌，已选 {{selected}} 张。",
       "details": "查看解析",
       "discard": "弃掉 {{count}} 张",
+      "discard_one": "弃掉 {{count}} 张",
+      "discard_other": "弃掉 {{count}} 张",
       "autoDraw": "自动抽牌"
     },
     "hand": {

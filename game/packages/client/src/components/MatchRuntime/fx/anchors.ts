@@ -72,3 +72,15 @@ export function captionPlace(
   const bottom = stage.y + stage.h;
   return straddle ? { x, y: bottom, alignY: 0.5 } : { x, y: bottom - CAPTION_INSET, alignY: 1 };
 }
+
+/** 复苏时迷失层可能已收起，仍从层塔底部升起。 */
+export function layerAnchor(layer: number, part?: 'lock' | 'vault') {
+  const rows = layerSelectors(layer);
+  const detail = part === 'lock' ? '.tabletop-layer-die' : '.tabletop-layer-face';
+  const rect = locate(part ? [...rows.map((row) => row + ' ' + detail), ...rows] : rows);
+  if (layer === 0 && !rect.w) {
+    const tower = locate([testid('layer-tower')]);
+    return { x: tower.x + tower.w / 2, y: tower.y + tower.h };
+  }
+  return centerOf(rect);
+}

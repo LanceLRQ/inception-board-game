@@ -198,7 +198,7 @@ export function DreamLayerCard({ row, focus, onFocus, onOpenCard }: DreamLayerCa
             className="tabletop-nightmare"
             disabled={!nightmareCardId}
             aria-label={nightmareLabel}
-            title={!mobile && (flipped || crowded) ? nightmareLabel : undefined}
+            title={nightmareLabel}
             onClick={() => nightmareCardId && onOpenCard(nightmareCardId)}
           >
             <TriangleAlert size={14} aria-hidden />

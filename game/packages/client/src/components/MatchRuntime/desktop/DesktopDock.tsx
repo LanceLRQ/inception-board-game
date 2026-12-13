@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import { useReducedMotionConfig } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import type { MatchController } from '../controllerTypes';
@@ -8,6 +8,7 @@ import {
   cardVerdict,
   isBlockedInAction,
 } from '../model/handDerive';
+import { computeHandFan } from '../model/handFan';
 import { useHandSelection } from '../shared/HandSelection';
 import { MyBribeCards } from '../shared/MyBribeCards';
 import { DockHandCard } from './DockHandCard';
@@ -41,7 +42,7 @@ export function DesktopDock({
           ),
     [reduced, hand.items, viewerSeat, playback],
   );
-  const { readingItem, select, hover } = useHandSelection();
+  const { readingItem, hoveredItem, select, hover } = useHandSelection();
   const verdictCtx = { isMyTurn: turn.isMine, turnPhase: turn.phase, winner };
   const verdict = readingItem ? cardVerdict(readingItem, verdictCtx) : null;
   const mayCommit =
@@ -59,6 +60,8 @@ export function DesktopDock({
   const showActions = inDiscard ? actions.discardSelected > 0 : readingItem !== null;
   const hasCards = hand.available && hand.items.length > 0;
   const desktop = variant === 'desktop';
+  const activeIndex = hoveredItem?.index ?? readingItem?.index ?? null;
+  const fan = desktop ? computeHandFan(hand.items.length, activeIndex) : [];
   useEffect(() => {
     if (!desktop || !hasCards) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -144,7 +147,17 @@ export function DesktopDock({
         </div>
         {hasCards && <DockOps controller={controller} />}
       </div>
-      <div ref={handList} className="tabletop-hand" data-testid="human-hand">
+      {desktop && (
+        <span className="tabletop-drop-zone" role="status">
+          释放打出
+        </span>
+      )}
+      <div
+        ref={handList}
+        className="tabletop-hand"
+        data-testid="human-hand"
+        style={desktop ? ({ '--hand-count': hand.items.length } as CSSProperties) : undefined}
+      >
         {hasCards ? (
           hand.items.map((item) => {
             const target = cardTargetKind(item.card, controller.playRole);
@@ -154,7 +167,9 @@ export function DesktopDock({
                 item={item}
                 category={cardCategoryOf(item.card)}
                 targetText={target ? t(`desktop.hand.target.${target}`) : null}
-                tilt={Math.max(-6, Math.min(6, (item.index - (hand.items.length - 1) / 2) * 2))}
+                fan={fan[item.index]}
+                active={desktop && item.index === activeIndex}
+                reduced={reduced}
                 reading={readingItem?.index === item.index}
                 blocked={isBlockedInAction(item, verdictCtx)}
                 arriving={arriving.has(item.index)}

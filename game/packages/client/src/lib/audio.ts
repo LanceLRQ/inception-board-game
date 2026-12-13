@@ -7,32 +7,64 @@ export const SOUND_CATALOG = {
   defeat: '/sfx/defeat.mp3',
 } as const;
 
-type Tone = readonly [wave: OscillatorType, hz: number, seconds: number, peak: number];
+// 每行是一层共振或摩擦声，起点相对同一次动作，单位为秒、赫兹和线性振幅。
+type Layer = readonly [
+  source: 'tone' | 'bandpass' | 'lowpass' | 'highpass',
+  offset: number,
+  duration: number,
+  peak: number,
+  hz: number,
+  endHz?: number,
+  attack?: number,
+];
 const SYNTH_SOUNDS = {
-  'turn-start': [
-    ['sine', 440, 0.11, 0.12],
-    ['sine', 587, 0.18, 0.1],
+  'card-draw': [
+    ['bandpass', 0, 0.16, 0.38, 1450, 6200, 0.045],
+    ['highpass', 0.085, 0.035, 0.065, 6300, 4200],
+    ['tone', 0.087, 0.032, 0.024, 2840, 2150],
   ],
-  'card-draw': [['triangle', 330, 0.065, 0.07]],
   'card-play': [
-    ['triangle', 175, 0.055, 0.15],
-    ['sine', 100, 0.05, 0.09],
+    ['bandpass', 0, 0.11, 0.32, 4800, 1100, 0.024],
+    ['lowpass', 0.063, 0.08, 0.43, 3800, 390],
+    ['tone', 0.064, 0.14, 0.2, 196, 92],
+    ['tone', 0.064, 0.075, 0.075, 412, 310],
   ],
-  'heart-lock': [['triangle', 294, 0.13, 0.12]],
+  'heart-lock': [
+    ['tone', 0, 0.38, 0.12, 935],
+    ['tone', 0, 0.23, 0.075, 2332],
+    ['tone', 0.008, 0.14, 0.045, 3980],
+    ['highpass', 0, 0.075, 0.14, 4400, 7900],
+    ['bandpass', 0.043, 0.06, 0.12, 6800, 2800],
+  ],
   'vault-open': [
-    ['sine', 392, 0.09, 0.12],
-    ['sine', 523, 0.09, 0.12],
-    ['sine', 659, 0.22, 0.11],
-  ],
-  'response-alert': [
-    ['sine', 523, 0.095, 0.1],
-    ['sine', 466, 0.13, 0.09],
+    ['lowpass', 0, 0.085, 0.55, 2500, 290],
+    ['tone', 0, 0.17, 0.17, 184, 96],
+    ['bandpass', 0.082, 0.058, 0.27, 2700, 880],
+    ['tone', 0.095, 0.86, 0.12, 261.63, 261.63, 0.021],
+    ['tone', 0.114, 0.78, 0.09, 329.63, 329.63, 0.024],
+    ['tone', 0.13, 0.75, 0.08, 392, 392, 0.027],
+    ['tone', 0.13, 0.42, 0.04, 784],
   ],
   'player-died': [
-    ['triangle', 123, 0.12, 0.15],
-    ['triangle', 82, 0.23, 0.12],
+    ['tone', 0, 0.53, 0.36, 119, 36],
+    ['tone', 0, 0.32, 0.12, 238, 72],
+    ['lowpass', 0, 0.32, 0.52, 3900, 165],
   ],
-} as const satisfies Record<string, readonly Tone[]>;
+  'turn-start': [
+    ['tone', 0, 0.37, 0.125, 440],
+    ['tone', 0, 0.19, 0.048, 880],
+    ['tone', 0, 0.11, 0.025, 1758],
+    ['tone', 0.135, 0.52, 0.11, 587],
+    ['tone', 0.135, 0.25, 0.04, 1174],
+    ['tone', 0.135, 0.12, 0.022, 2345],
+  ],
+  'response-alert': [
+    ['tone', 0, 0.16, 0.11, 523, 508, 0.012],
+    ['tone', 0, 0.11, 0.034, 1046],
+    ['tone', 0.17, 0.22, 0.1, 466, 452, 0.012],
+    ['tone', 0.17, 0.14, 0.03, 932],
+  ],
+} as const satisfies Record<string, readonly Layer[]>;
 
 type SampleKey = keyof typeof SOUND_CATALOG;
 type SynthKey = keyof typeof SYNTH_SOUNDS;
@@ -48,6 +80,15 @@ export function clampVolume(v: number): number {
   if (v < 0) return 0;
   if (v > 1) return 1;
   return v;
+}
+
+export function perceptualGain(volume: number): number {
+  const v = clampVolume(volume);
+  return v * v;
+}
+
+export function pitchRatioForVariation(seed: number, semitones = 0.85): number {
+  return 2 ** ((Math.max(-1, Math.min(1, seed)) * semitones) / 12);
 }
 
 /** 有效音量：mute 时返回 0，否则返回 clamp 后的 volume */
@@ -80,6 +121,10 @@ export class AudioManager {
   private readonly factory: AudioFactory;
   private readonly warnFn: (msg: string, err?: unknown) => void;
   private context: AudioContext | null = null;
+
+  private bus: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private noise: AudioBuffer | null = null;
 
   constructor(
     opts: {
@@ -120,29 +165,78 @@ export class AudioManager {
     }
   }
 
-  private playTones(tones: readonly Tone[], volume: number): void {
+  private playFoley(key: SynthKey, volume: number): void {
     const context = this.prepareSynthesis();
-    // 未获播放权限时跳过当前节拍，恢复后从新的事件开始。
     if (context?.state !== 'running') return;
-    let start = context.currentTime;
-    for (const [wave, hz, seconds, peak] of tones) {
-      const end = start + seconds;
-      const oscillator = context.createOscillator();
+    const layers: readonly Layer[] = SYNTH_SOUNDS[key];
+    const fullMix = typeof context.createDynamicsCompressor === 'function';
+    if (fullMix && !this.bus) {
+      const compressor = context.createDynamicsCompressor();
+      compressor.threshold.value = -9;
+      compressor.knee.value = 5;
+      compressor.ratio.value = 12;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.16;
+      const bus = context.createGain();
+      bus.connect(compressor);
+      compressor.connect(context.destination);
+      this.compressor = compressor;
+      this.bus = bus;
+    }
+    if (this.bus) this.bus.gain.value = perceptualGain(volume);
+    // 每次动作整体微调，保留各泛音之间的音程和通知音的固定音高。
+    const ratio =
+      key === 'turn-start' || key === 'response-alert'
+        ? 1
+        : pitchRatioForVariation(Math.random() * 2 - 1);
+    const now = context.currentTime;
+    for (const [kind, offset, duration, peak, hz, endHz = hz, attack = 0.003] of layers) {
+      // 不具备完整混音能力时只保留首个共振音，沿用线性包络。
+      if (!fullMix && kind !== 'tone') continue;
+      const start = now + offset;
+      const end = start + duration;
       const envelope = context.createGain();
-      oscillator.type = wave;
-      oscillator.frequency.value = hz;
+      let source: AudioBufferSourceNode | OscillatorNode;
+      let filter: BiquadFilterNode | undefined;
+      if (kind === 'tone') {
+        const tone = context.createOscillator();
+        tone.frequency.value = hz * ratio;
+        if (fullMix && hz !== endHz) {
+          tone.frequency.setValueAtTime(hz * ratio, start);
+          tone.frequency.exponentialRampToValueAtTime(endHz * ratio, end);
+        }
+        tone.connect(envelope);
+        source = tone;
+      } else {
+        if (!this.noise) {
+          this.noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
+          const samples = this.noise.getChannelData(0);
+          for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+        }
+        const noise = context.createBufferSource();
+        noise.buffer = this.noise;
+        filter = context.createBiquadFilter();
+        filter.type = kind;
+        filter.frequency.setValueAtTime(hz * ratio, start);
+        filter.frequency.exponentialRampToValueAtTime(endHz * ratio, end);
+        noise.connect(filter);
+        filter.connect(envelope);
+        source = noise;
+      }
       envelope.gain.setValueAtTime(0, start);
-      envelope.gain.linearRampToValueAtTime(peak * volume, start + 0.008);
+      envelope.gain.linearRampToValueAtTime(fullMix ? peak : peak * volume, start + attack);
+      if (fullMix) envelope.gain.exponentialRampToValueAtTime(0.0001, end - 0.003);
       envelope.gain.linearRampToValueAtTime(0, end);
-      oscillator.connect(envelope);
-      envelope.connect(context.destination);
-      oscillator.onended = () => {
-        oscillator.disconnect();
+      envelope.connect(this.bus ?? context.destination);
+      source.onended = () => {
+        source.disconnect();
+        filter?.disconnect();
         envelope.disconnect();
       };
-      oscillator.start(start);
-      oscillator.stop(end);
-      start = end;
+      if (filter) (source as AudioBufferSourceNode).start(start, Math.random() * 0.6);
+      else source.start(start);
+      source.stop(end);
+      if (!fullMix) break;
     }
   }
 
@@ -156,7 +250,7 @@ export class AudioManager {
     if (volume === 0) return;
     if (isSynthKey(key)) {
       try {
-        this.playTones(SYNTH_SOUNDS[key], volume);
+        this.playFoley(key, volume);
       } catch {
         /* 合成音效不可用时静默。 */
       }
@@ -186,6 +280,11 @@ export class AudioManager {
       }
     }
     this.cache.clear();
+    this.bus?.disconnect();
+    this.compressor?.disconnect();
+    this.bus = null;
+    this.compressor = null;
+    this.noise = null;
     if (this.context) void this.context.close().catch(() => {});
     this.context = null;
   }

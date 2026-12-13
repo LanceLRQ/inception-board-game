@@ -10,6 +10,7 @@ import { Check, Dices, Hourglass } from 'lucide-react';
 import { DICE_ROLL_TIMEOUT_MS } from '@icgame/game-engine';
 import { useSoundEffect } from '../../../hooks/useSoundEffect';
 import { Dialog } from '../../ui/dialog';
+import { ThreeDiceStage } from '../../Die/ThreeDiceStage';
 import { Die3D } from '../../Die/Die3D';
 import type { MatchController } from '../controllerTypes';
 import { monotonicNow, useSecondClock } from '../deadline';
@@ -72,6 +73,7 @@ function DicePresentation({ controller }: { controller: MatchController }) {
   const rollSeconds = reducedMotion ? 0 : timing.rollSeconds;
   const { autoCloseMs } = timing;
   const resultId = result?.id;
+  const [failedGate, setFailedGate] = useState<number>();
   const [settledId, setSettledId] = useState<number>();
   const startedId = useRef<number>(undefined);
   const soundedId = useRef<number>(undefined);
@@ -115,6 +117,7 @@ function DicePresentation({ controller }: { controller: MatchController }) {
     ) : null;
   }
 
+  const showStage = participant && !reducedMotion && failedGate !== current.id;
   const close = () => (result ? setClosedResult(result.id) : setClosedGate(gate?.id));
   const sent = !!gate && sentFor === gate.id;
   const rule = diceRuleHint(current.purpose, current.rule);
@@ -159,9 +162,19 @@ function DicePresentation({ controller }: { controller: MatchController }) {
         </p>
       )}
       {(participant || result) && (
-        <div className="tabletop-dice-stage" data-rolling={sent || undefined}>
-          {participant && <div className="tabletop-dice-floor" />}
-          {gate && (
+        <div className="tabletop-dice-stage" data-rolling={(sent && !reducedMotion) || undefined}>
+          {showStage ? (
+            <ThreeDiceStage
+              values={result ? result.rolls.flatMap((row) => row.dice) : [1]}
+              resultId={resultId}
+              rollSeconds={rollSeconds}
+              settled={settled}
+              onFallback={() => setFailedGate(current.id)}
+            />
+          ) : (
+            participant && <div className="tabletop-dice-floor" />
+          )}
+          {gate && !showStage && (
             <div className="tabletop-dice-preview" aria-hidden>
               <Die3D value={1} size={64} seconds={0} spin={0} />
             </div>
@@ -171,16 +184,19 @@ function DicePresentation({ controller }: { controller: MatchController }) {
               {result.rolls.map((row) => (
                 <div key={row.player}>
                   <span>{name(row.player)}</span>
-                  <div aria-hidden>
-                    {row.dice.map((value, i) => (
-                      <Die3D
-                        key={`${result.id}:${row.player}:${i}`}
-                        value={value}
-                        size={participant ? 64 : 28}
-                        seconds={settled ? 0 : rollSeconds}
-                      />
-                    ))}
-                  </div>
+                  {!showStage && (
+                    <div aria-hidden>
+                      {row.dice.map((value, i) => (
+                        <Die3D
+                          key={`${result.id}:${row.player}:${i}`}
+                          value={value}
+                          size={participant ? 64 : 28}
+                          spin={2 + (i % 2)}
+                          seconds={settled ? 0 : rollSeconds}
+                        />
+                      ))}
+                    </div>
+                  )}
                   {settled && (
                     <strong>
                       {t('diceGate.points', { n: row.dice.join(t('diceGate.separator')) })}

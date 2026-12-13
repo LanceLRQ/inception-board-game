@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MatchController } from '../controllerTypes';
 import { tintLayerAttr } from '../../../theme/layerTints';
+import { atmosphereProps } from '../model/worldAtmosphere';
 import type { BoardModelHandle } from '../model/useBoardModel';
 import { PreloadLine } from '../shared/PreloadLine';
 import { DesktopDock } from './DesktopDock';
@@ -30,6 +31,7 @@ export function DesktopLayout({
     <div className="tabletop-desktop">
       <div
         className="tabletop-shell"
+        {...atmosphereProps(controller.view)}
         data-testid="local-runtime"
         data-assets-ready={controller.assetsReady}
         data-layout="desktop"

@@ -1,6 +1,7 @@
 // 手机全宽层条与手牌分区；横屏并列，溢出仅在各自区域滚动。
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { atmosphereProps } from '../model/worldAtmosphere';
 import type { BoardModelHandle } from '../model/useBoardModel';
 import type { MatchController } from '../controllerTypes';
 import { MatchOutcome } from '../shared/MatchOutcome';
@@ -28,6 +29,7 @@ export function MobileLayout({ controller, boardHandle, topRight, onRestart }: M
   return (
     <div
       className="tabletop-mobile"
+      {...atmosphereProps(controller.view)}
       data-testid="local-runtime"
       data-assets-ready={controller.assetsReady}
       data-layout="mobile"

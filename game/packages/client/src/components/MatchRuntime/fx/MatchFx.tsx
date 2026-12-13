@@ -37,6 +37,7 @@ import {
 } from './anchors';
 import type { DiceRow, FxCue } from './cues';
 import type { PlayingCue } from './fxQueue';
+import { PixiFxOverlay } from './pixi/PixiFxOverlay';
 import { FxPlaybackContext } from './useFxPlayer';
 
 /** 一个动作里最多飞几张牌（再多也只是更密，不更清楚） */
@@ -105,18 +106,22 @@ export function MatchFx({ controller, straddle }: MatchFxProps) {
       data-cue={playing?.cue.kind}
       aria-hidden={playing === null ? true : undefined}
     >
-      {playing && !reduced && (
-        <CueAnimation
-          key={playing.id}
-          playing={playing}
-          viewer={viewerSeat}
-          nicknameOf={nicknameOf}
-        />
+      {!reduced && (
+        <PixiFxOverlay controller={controller} playing={playing}>
+          {playing && (
+            <CueAnimation
+              key={playing.id}
+              playing={playing}
+              viewer={viewerSeat}
+              nicknameOf={nicknameOf}
+            />
+          )}
+        </PixiFxOverlay>
       )}
       <p
         role="status"
         aria-live="polite"
-        className="ms-fx-caption absolute max-w-[90vw] truncate px-3 py-1 text-xs"
+        className="ms-fx-caption absolute z-50 max-w-[90vw] truncate px-3 py-1 text-xs"
         style={captionStyle}
         data-testid="fx-caption"
         hidden={caption === null}
@@ -341,7 +346,7 @@ function DiceBox({
   const size = window.innerWidth < 1024 ? 36 : 52;
   return (
     <motion.div
-      className="ms-fx-dicebox absolute top-1/2 left-1/2 flex flex-col gap-2 px-4 py-3"
+      className="ms-fx-dicebox absolute z-50 top-1/2 left-1/2 flex flex-col gap-2 px-4 py-3"
       style={{ translateX: '-50%', translateY: '-50%' }}
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: [0, 1, 1, 0], scale: [0.9, 1, 1, 1] }}
